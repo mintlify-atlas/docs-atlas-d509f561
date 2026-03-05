@@ -1,80 +1,257 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+title: Quickstart Guide
+description: Get up and running with Reserva Camions in minutes
 ---
 
-## Get started in three steps
+## Getting Started
 
-Get your documentation site running locally and make your first customization.
-
-### Step 1: Set up your local environment
-
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 2: Deploy your changes
-
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
-
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
-
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 3: Go live
-
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
-
-## Next steps
-
-Now that you have your docs running, explore these key features:
-
-<CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
-</CardGroup>
+This guide will walk you through accessing Reserva Camions and creating your first truck booking. The entire process takes just a few minutes.
 
 <Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
+This is a SaaS application hosted by La Farga. You'll need login credentials provided by your administrator to access the system.
 </Note>
+
+## Step-by-Step Workflow
+
+<Steps>
+  <Step title="Login to the Platform">
+    Navigate to the Reserva Camions login page and enter your credentials.
+
+    The system accepts either:
+    - **Email address** for internal users (administrators, dock managers)
+    - **Entity PIN** for external users (providers, carriers)
+
+    ```typescript
+    // Login endpoint: /login
+    // Credentials format:
+    {
+      login: string,    // email or PIN
+      password: string
+    }
+    ```
+
+    <Info>
+    The authentication system uses Laravel Sanctum with HTTP-only cookies for secure session management.
+    </Info>
+
+    After successful login, you'll be redirected to the calendar view at `/calendar`.
+  </Step>
+
+  <Step title="View the Calendar">
+    The calendar is your central hub for all booking operations. The interface shows:
+
+    - **Time slots** across multiple docks (muelles)
+    - **Existing bookings** color-coded by dock
+    - **Dock filters** to show/hide specific loading areas
+    - **Week/Day views** for different planning horizons
+
+    **For Internal Users:**
+    - See full booking details including provider, materials, and quantities
+    - Hover over bookings to see tooltips with matricula (license plate) and provider info
+
+    **For External Users (Providers/Carriers):**
+    - Your bookings show full details
+    - Other bookings display as "OCUPADO" to protect confidential information
+
+    ```typescript
+    // Calendar configuration from calendar-page.component.ts:54-104
+    calendarOptions: CalendarOptions = {
+      initialView: 'timeGridWeek',
+      plugins: [dayGridPlugin, interactionPlugin, timeGridPlugin],
+      nowIndicator: true,
+      firstDay: 1,
+      slotMinTime: '07:00:00',
+      slotMaxTime: '19:30:00',
+      scrollTime: '07:00:00',
+      businessHours: [],  // Dynamic based on dock schedules
+      // ...
+    }
+    ```
+
+    <Tip>
+    Use the dock checkboxes to filter which loading areas you want to see. This helps focus on relevant docks for your operations.
+    </Tip>
+  </Step>
+
+  <Step title="Navigate to Bookings">
+    To create a new booking, navigate to the bookings section:
+
+    ```
+    /bookings
+    ```
+
+    This route uses lazy-loaded modules for optimal performance:
+
+    ```typescript
+    // From app.routes.ts:102
+    { 
+      path: 'bookings', 
+      loadChildren: () => import('./pages/booking-page/reserva.routes')
+    }
+    ```
+
+    The bookings interface provides:
+    - List of existing bookings
+    - Search and filter capabilities
+    - "Create New Booking" action button
+  </Step>
+
+  <Step title="Select Date and Dock">
+    When creating a booking, you'll interact with a modal calendar that shows:
+
+    - **Resource timeline view** - Each dock as a separate row
+    - **Available time slots** - Based on dock schedules (horarios)
+    - **Existing reservations** - Shown as "Ocupado" blocks
+    - **Your selection** - Interactive time slot selection
+
+    The calendar prevents:
+    - Overlapping bookings on the same dock
+    - Selections outside business hours
+    - Bookings during locked periods
+
+    ```typescript
+    // From calendar-modal.component.ts:44-63
+    calendarOptions: CalendarOptions = {
+      schedulerLicenseKey: 'GPL-My-Project-Is-Open-Source',
+      plugins: [resourceTimeGridPlugin, interactionPlugin],
+      initialView: 'resourceTimeGridDay',
+      snapDuration: `${duracion_entrega}:00`,
+      selectOverlap: false,     // Prevents overlapping
+      eventOverlap: false,      // Validates no conflicts
+      resources: muelles.map(m => ({ 
+        id: m.muelle_id, 
+        title: m.nombre 
+      })),
+      // ...
+    }
+    ```
+
+    <Warning>
+    The system enforces minimum duration based on material delivery requirements. Your selection will snap to the configured duration interval.
+    </Warning>
+  </Step>
+
+  <Step title="Configure Booking Details">
+    Fill in the required information for your booking:
+
+    **Essential Details:**
+    - **Provider** (proveedor_id) - Select from registered providers
+    - **Carrier** (transportista_id) - Transport company handling delivery
+    - **Truck Type** (tipo_camion_id) - Vehicle classification
+    - **Truck License Plate** (matricula_camion) - Vehicle identification
+
+    **Material Information:**
+    - **Material 1** (material1_id) - Primary material being delivered
+    - **Quantity 1** (cantidad1) - Amount in configured units
+    - **Order Number 1** (pedido1) - Reference number
+    - *Optional*: Material 2, Quantity 2, Order Number 2 for mixed loads
+
+    **Additional Options:**
+    - **Customs** (aduana: boolean) - Flag for customs processing
+    - **Phone** (telefono) - Contact number for coordination
+    - **Notes** (notas) - Special instructions or comments
+
+    ```typescript
+    // Booking model from reserva.model.ts:9-54
+    interface Booking {
+      reserva_id: number;
+      empresa_lfycs_id: number;        // La Farga company entity
+      tipo_camion_id: number;
+      material1_id: number;
+      material2_id?: number | null;
+      proveedor_id: number;
+      transportista_id: number;
+      muelle_id: number;
+      estado_id: number;               // Status (pending, confirmed, etc.)
+      cantidad1: number;
+      cantidad2?: number;
+      pedido1: string;
+      pedido2?: string | null;
+      matricula_camion: string;
+      inicio: string;                  // ISO datetime
+      fin: string;                     // ISO datetime
+      duracion: number;                // Minutes
+      telefono?: string | null;
+      aduana: boolean;
+      notas?: string | null;
+      documentos?: BookingDocument[];
+    }
+    ```
+  </Step>
+
+  <Step title="Submit and Confirm">
+    Review your booking details and submit:
+
+    1. **Validation** - System checks:
+       - No dock conflicts
+       - Valid time slot within business hours
+       - All required fields completed
+       - Material restrictions satisfied
+
+    2. **Creation** - Booking is created with status "Pending" (estado_id)
+
+    3. **Confirmation** - You'll see:
+       - Success notification
+       - Booking appears on calendar
+       - Reference number (reserva_id) generated
+
+    <Info>
+    After creation, the booking can be managed through the bookings list. Administrators can update status, modify details, or cancel if needed.
+    </Info>
+  </Step>
+</Steps>
+
+## Key Routes Reference
+
+Here are the main routes you'll use in Reserva Camions:
+
+| Route | Description | Access |
+|-------|-------------|--------|
+| `/login` | Authentication page | Public |
+| `/calendar` | Main calendar view | Authenticated |
+| `/bookings` | Booking list and management | Authenticated |
+| `/provider` | Provider management | Admin |
+| `/transportista` | Carrier management | Admin |
+| `/materials` | Material catalog | Admin |
+| `/muelles` | Dock configuration | Admin |
+| `/profile` | User profile settings | Authenticated |
+| `/report` | Analytics and reports | Admin/Manager |
+
+```typescript
+// From app.routes.ts:35-106
+export const routes: Routes = [
+  { path: 'login', component: LoginComponent },
+  {
+    path: '',
+    component: MainLayoutComponent,
+    canActivate: [authGuard],  // Protected routes
+    children: [
+      { path: 'calendar', component: CalendarPageComponent },
+      { path: 'profile', component: ProfilePageComponent },
+      { path: 'report', component: ReportComponent },
+      { path: 'provider', component: ProviderPageComponent },
+      { path: 'transportista', component: CarrierPageComponent },
+      { path: 'materials', component: MaterialPageComponent },
+      { path: 'muelles', component: MuellePageComponent},
+      { path: 'bookings', loadChildren: () => import('./pages/booking-page/reserva.routes')},
+      { path: '', redirectTo: 'calendar', pathMatch: 'full'},
+    ]
+  }
+];
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Authentication" icon="lock" href="/authentication">
+    Learn how the authentication system works and how to manage user sessions
+  </Card>
+  
+  <Card title="API Reference" icon="code" href="/api/services/auth">
+    Explore the full API documentation for integration and advanced usage
+  </Card>
+</CardGroup>
+
+<Tip>
+For help or questions, contact your system administrator or refer to the detailed documentation sections.
+</Tip>

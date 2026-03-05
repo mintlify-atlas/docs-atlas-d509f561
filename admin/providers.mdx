@@ -1,0 +1,269 @@
+---
+title: 'Provider Management'
+description: 'Manage providers (proveedores) and their configurations in Reserva Camions'
+icon: 'truck-ramp-box'
+---
+
+## Overview
+
+Providers (proveedores) are companies or entities that supply materials and schedule deliveries. The provider management system allows you to configure provider details, types, and their relationship to the booking system.
+
+## Provider Model
+
+Providers are defined by the `Provider` interface:
+
+```typescript
+export interface Provider {
+  proveedor_id?: number,
+  tipo_proveedor?: TipoProveedor, // Used when getting data from API
+  tipo_proveedor_id: number, // Used for PUT/POST operations
+  entidad: Entidad;
+  email_notificaciones: string,
+  codigo_sap: string,
+}
+```
+
+Each provider is associated with an `Entidad` (entity) that contains the core information:
+
+```typescript
+export interface Entidad {
+  entidad_id?: number,
+  nombre: string,
+  nif: string,
+  abreviatura?: string,
+  pin: string,
+  nombre_contacto?: string,
+  email: string,
+  telefono1: string,
+  telefono2?: string,
+  alerta: boolean,
+  idioma: 'es' | 'en' | 'fr' | 'ca',
+}
+```
+
+## Provider Types
+
+Providers are categorized by type:
+
+```typescript
+export interface TipoProveedor {
+  tipo_proveedor_id: number,
+  nombre: string,
+}
+```
+
+<Info>
+Provider types help organize and filter providers based on the materials or services they provide. Common types might include "Raw Materials", "Finished Goods", "Packaging", etc.
+</Info>
+
+## Provider Management Routes
+
+| Route | Purpose |
+|-------|--------|
+| `/provider` | List all providers |
+| `/provider/add` | Create a new provider |
+| `/provider/edit` | Edit an existing provider |
+| `/provider/type` | Manage provider types |
+
+## Viewing Providers
+
+The provider list displays essential information:
+
+```typescript
+columns = [
+  { key: 'entidad.nombre', label: 'Nombre Proveedor' },
+  { key: 'entidad.nif', label: 'NIF' },
+  { key: 'entidad.email', label: 'Correo' },
+  { key: 'entidad.telefono1', label: 'Telf. 1' },
+  { key: 'entidad.telefono2', label: 'Telf. 2' },
+  { key: 'tipo_proveedor.nombre', label: 'Tipo Proveedor' },
+];
+```
+
+## Adding a New Provider
+
+<Steps>
+  <Step title="Navigate to Add Provider">
+    Go to `/provider/add` to access the provider creation form
+  </Step>
+  
+  <Step title="Enter Basic Information">
+    Fill in the provider name, NIF (tax ID), and abbreviation
+  </Step>
+  
+  <Step title="Set Contact Details">
+    Add contact name, email, and phone numbers (telefono1 is required, telefono2 is optional)
+  </Step>
+  
+  <Step title="Configure PIN">
+    Assign a PIN for the provider to access the system or external portal
+  </Step>
+  
+  <Step title="Select Provider Type">
+    Choose the appropriate provider type from the dropdown
+  </Step>
+  
+  <Step title="Add Notification Email">
+    Enter the email address for booking notifications
+  </Step>
+  
+  <Step title="Enter SAP Code">
+    Add the SAP system code if integrated with ERP
+  </Step>
+  
+  <Step title="Set Language and Alerts">
+    Choose the provider's preferred language and enable/disable alert notifications
+  </Step>
+  
+  <Step title="Submit">
+    Save the provider configuration
+  </Step>
+</Steps>
+
+## Provider Validation
+
+The system validates provider data before saving:
+
+```typescript
+checkData(provider: Provider): Boolean {
+  if (!regex.emailRegex.test(provider?.entidad.email)) {
+    this.toastr.error('El correo electrónico no es válido', 'Error');
+    return false;
+  }
+  if (!regex.emailRegex.test(provider?.email_notificaciones)) {
+    this.toastr.error('El correo electrónico de notificaciones no es válido', 'Error');
+    return false;
+  }
+  if (regex.phoneRegex.test(provider?.entidad?.telefono1)) {
+    this.toastr.error('El número de teléfono 1 no es válido', 'Error');
+    return false;
+  };
+  if (regex.phoneRegex.test(provider?.entidad?.telefono2|| '')) {
+    this.toastr.error('El número de teléfono 2 no es válido', 'Error');
+    return false;
+  };
+  return true;
+}
+```
+
+<Info>
+Both the main contact email and notification email are validated. Ensure both are valid email addresses before submitting.
+</Info>
+
+## Editing Providers
+
+To edit an existing provider:
+
+```typescript
+onEdit(provider: Provider) {
+  this.router.navigate(['provider/edit'], {
+    state: {
+      provider: { ...provider },
+      method: 'update'
+    }
+  });
+}
+```
+
+The form is pre-populated with the provider's current data, allowing you to modify any field.
+
+## Deleting Providers
+
+Deleting a provider requires consideration of existing bookings:
+
+```typescript
+onDelete(provider: Provider) {
+  this._providerPageService.deleteProvider(provider).subscribe({
+    next: () => {
+      this.loadDefaultData();
+      this.toastr.success('Proveedor eliminado correctamente', 'Éxito');
+    },
+    error: err => {
+      if (err.error.id === 1) {
+        this.toastr.error(err.error.message, 'Error');
+      } else  {
+        console.error('Error getting providers ', err);
+      }
+    }
+  });
+}
+```
+
+<Warning>
+You cannot delete a provider that has existing bookings or is referenced in the system. Delete or reassign those bookings first.
+</Warning>
+
+## Provider Types Management
+
+Navigate to `/provider/type` to manage provider types:
+
+```typescript
+columns = [{ key: 'nombre', label: 'Tipo proveedor' }];
+```
+
+You can:
+- View all provider types
+- Add new types at `/provider/type/add`
+- Edit existing types at `/provider/type/edit`
+- Delete unused types
+
+<Warning>
+Deleting a provider type that is currently assigned to providers will fail. Reassign providers to a different type before deletion.
+</Warning>
+
+## Provider Workflow
+
+<Info>
+The typical provider workflow:
+
+1. **Registration**: Admin creates provider account with basic details
+2. **Configuration**: Provider type, SAP code, and notification settings are configured
+3. **PIN Assignment**: Provider receives a PIN for external access (if applicable)
+4. **Booking Creation**: Provider creates delivery bookings using their account
+5. **Notifications**: System sends booking confirmations to the notification email
+</Info>
+
+## Integration with Bookings
+
+Providers are directly linked to the booking system:
+
+- **Material Deliveries**: Providers schedule deliveries of materials
+- **Dock Assignments**: Bookings specify which dock (muelle) to use
+- **Time Slots**: Providers select available time slots for deliveries
+- **Notifications**: Automated emails notify providers of booking status changes
+
+## Best Practices
+
+<CardGroup cols={2}>
+  <Card title="Accurate Contact Info" icon="address-book">
+    Maintain up-to-date email and phone numbers for reliable communication
+  </Card>
+  
+  <Card title="Unique NIF" icon="id-card">
+    Ensure each provider has a unique tax identification number
+  </Card>
+  
+  <Card title="Provider Types" icon="tags">
+    Use provider types to organize and filter providers by category
+  </Card>
+  
+  <Card title="SAP Integration" icon="link">
+    Keep SAP codes current if integrated with ERP systems
+  </Card>
+</CardGroup>
+
+## Notification System
+
+<Info>
+The `email_notificaciones` field is specifically used for automated booking notifications. This can be different from the main contact email, allowing you to route notifications to a booking coordinator or logistics team.
+</Info>
+
+## Multi-language Support
+
+Providers can set their preferred language:
+- **Spanish (es)**
+- **English (en)**
+- **French (fr)**
+- **Catalan (ca)**
+
+This setting affects the language of emails and any provider-facing interfaces.

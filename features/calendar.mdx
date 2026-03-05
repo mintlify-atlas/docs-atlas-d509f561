@@ -1,0 +1,374 @@
+---
+title: 'Calendar View'
+description: 'Visual scheduling and time slot management using FullCalendar integration'
+icon: 'calendar-days'
+---
+
+## Overview
+
+The calendar feature provides a visual interface for viewing and managing bookings across different docks and time slots. Built with FullCalendar, it displays reservations in a weekly grid with color-coded docks and real-time availability.
+
+## FullCalendar Integration
+
+Reserva Camions uses the FullCalendar library with multiple plugins:
+
+```typescript
+import { CalendarOptions, EventInput } from '@fullcalendar/core';
+import dayGridPlugin from '@fullcalendar/daygrid';
+import interactionPlugin from '@fullcalendar/interaction';
+import timeGridPlugin from '@fullcalendar/timegrid';
+```
+
+## Calendar Configuration
+
+The calendar is configured with Spanish business hours and custom settings:
+
+```typescript
+calendarOptions: CalendarOptions = {
+  initialView: 'timeGridWeek',
+  plugins: [dayGridPlugin, interactionPlugin, timeGridPlugin],
+  nowIndicator: true,
+  firstDay: 1,  // Monday
+  weekends: true,
+  slotMinTime: '07:00:00',
+  slotMaxTime: '19:30:00',
+  scrollTime: '07:00:00',
+  businessHours: [],
+  slotLabelFormat: {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,  // 24-hour format
+  },
+  events: [],
+};
+```
+
+### Key Configuration Options
+
+<ParamField path="initialView" type="string" default="timeGridWeek">
+  Display mode - weekly time grid showing hourly slots
+</ParamField>
+
+<ParamField path="nowIndicator" type="boolean" default="true">
+  Shows a red line indicating current time
+</ParamField>
+
+<ParamField path="firstDay" type="number" default="1">
+  Week starts on Monday (0 = Sunday, 1 = Monday)
+</ParamField>
+
+<ParamField path="slotMinTime" type="string" default="07:00:00">
+  Earliest visible time slot
+</ParamField>
+
+<ParamField path="slotMaxTime" type="string" default="19:30:00">
+  Latest visible time slot
+</ParamField>
+
+## Loading Bookings
+
+Bookings are fetched and converted to calendar events:
+
+```typescript
+getBookings() {
+  this.isLoading = true;
+  this._calendarPageService.getAllBookings().subscribe({
+    next: (response) => {
+      this.bookings = response;
+      this.filterEventsBySelectedMuelles();
+      this.isLoading = false;
+    },
+    error: (err) => {
+      console.error('Error obtenint bookings', err);
+      this.isLoading = false;
+    }
+  });
+}
+```
+
+## Event Display
+
+Bookings are transformed into FullCalendar events with dock-specific colors:
+
+```typescript
+filterEventsBySelectedMuelles() {
+  if (!this.bookings.length || !this.selectedMuelles.length) {
+    this.events = [];
+  } else {
+    this.events = this.bookings
+      .filter((b) => this.selectedMuelles.includes(b.muelle!.muelle_id))
+      .map((b) => {
+        const { proveedor, material1, material2, inicio, fin, muelle } = b;
+
+        let title = '';
+        if (this.isExternalUser) {
+          title = 'OCUPADO';  // Hide details for external users
+        } else {
+          title = material2?.material_id
+            ? `${proveedor?.proveedor_id} - ${material1?.material_id} - ${material2?.material_id}`
+            : `${proveedor?.proveedor_id} - ${material1?.material_id}`;
+        }
+
+        return {
+          title,
+          start: inicio,
+          end: fin,
+          backgroundColor: muelle?.color,  // Color-coded by dock
+          extendedProps: b
+        };
+      });
+  }
+  
+  this.calendarOptions = {
+    ...this.calendarOptions,
+    events: this.events,
+  };
+}
+```
+
+<Info>
+  External users (providers and carriers) see bookings as "OCUPADO" (occupied) without detailed information to protect privacy.
+</Info>
+
+## Dock Filtering
+
+Users can toggle which docks to display on the calendar:
+
+```typescript
+muelles: Muelle[] = [];
+selectedMuelles: number[] = [];
+
+getMuelles() {
+  this._calendarPageService.getMuelles().subscribe({
+    next: (muelles: Muelle[]) => {
+      this.muelles = muelles;
+      this.selectedMuelles = this.muelles.map((m) => m.muelle_id);
+      this.updateBusinessHours();
+      this.filterEventsBySelectedMuelles();
+    }
+  });
+}
+
+toggleMuelleSelection(muelleId: number) {
+  if (this.selectedMuelles.includes(muelleId)) {
+    this.selectedMuelles = this.selectedMuelles.filter(
+      (id) => id !== muelleId
+    );
+  } else {
+    this.selectedMuelles.push(muelleId);
+  }
+  this.filterEventsBySelectedMuelles();
+  this.updateBusinessHours();
+}
+
+isMuelleSelected(muelleId: number): boolean {
+  return this.selectedMuelles.includes(muelleId);
+}
+```
+
+## Business Hours
+
+The calendar dynamically adjusts business hours based on selected docks:
+
+```typescript
+private getGlobalDayRange(numDia: number) {
+  const horariosDia = this.muelles
+    .filter((m) => this.selectedMuelles.includes(m.muelle_id))
+    .flatMap((m) => m.horarios || [])
+    .filter((h) => Number(h.dia_semana) === numDia);
+
+  if (!horariosDia.length) {
+    return { start: '07:00:00', end: '19:30:00' }; // fallback
+  }
+
+  const start = horariosDia.reduce(
+    (min, h) => (h.inicio < min ? h.inicio : min),
+    horariosDia[0].inicio
+  );
+
+  const end = horariosDia.reduce(
+    (max, h) => (h.fin > max ? h.fin : max),
+    horariosDia[0].fin
+  );
+
+  return { start, end };
+}
+
+updateBusinessHours() {
+  const businessHours = [1, 2, 3, 4, 5, 6, 7].map((numDia) => {
+    const { start, end } = this.getGlobalDayRange(numDia);
+    return {
+      daysOfWeek: [numDia],
+      startTime: start,
+      endTime: end,
+    };
+  });
+
+  const allRanges = businessHours.filter((bh) => bh.startTime && bh.endTime);
+  const slotMinTime = allRanges.reduce(
+    (min, bh) => (bh.startTime < min ? bh.startTime : min),
+    allRanges[0]?.startTime || '07:00:00'
+  );
+  const slotMaxTime = allRanges.reduce(
+    (max, bh) => (bh.endTime > max ? bh.endTime : max),
+    allRanges[0]?.endTime || '19:30:00'
+  );
+
+  this.calendarOptions = {
+    ...this.calendarOptions,
+    businessHours,
+    slotMinTime,
+    slotMaxTime,
+  };
+}
+```
+
+<Info>
+  Business hours automatically expand to show the earliest opening and latest closing time across all selected docks.
+</Info>
+
+## Weekend Display Toggle
+
+Users can hide or show weekends in the calendar:
+
+```typescript
+toggleWeekends() {
+  this.calendarOptions.weekends = !this.calendarOptions.weekends;
+}
+```
+
+This feature is useful for facilities that only operate on weekdays or have different weekend schedules.
+
+## Event Tooltips
+
+Hovering over events displays detailed information (for internal users only):
+
+```typescript
+eventMouseEnter: (info) => {
+  // External users don't see detailed tooltips
+  if (this.isExternalUser) return;
+
+  this.tooltipVisible = true;
+
+  // Load tooltip data from event properties
+  const props = info.event.extendedProps;
+  this.tooltipData = {
+    title: info.event.title,
+    proveedor: props['proveedor']?.entidad?.nombre || 'N/A',
+    matricula: props['matricula'] || 'S/N',
+  };
+
+  // Track mouse movement to position tooltip
+  const moveHandler = (e: MouseEvent) => {
+    this.tooltipPos = { x: e.clientX + 15, y: e.clientY + 15 };
+  };
+
+  info.el.addEventListener('mousemove', moveHandler);
+
+  // Clean up on mouse leave
+  info.el.onmouseleave = () => {
+    this.tooltipVisible = false;
+    info.el.removeEventListener('mousemove', moveHandler);
+  };
+},
+
+eventMouseLeave: () => {
+  this.tooltipVisible = false;
+},
+```
+
+### Tooltip Styling
+
+```typescript
+tooltipVisible = false;
+tooltipPos = { x: 0, y: 0 };
+tooltipData: any = {};
+```
+
+The tooltip follows the cursor with a 15-pixel offset and has pointer-events disabled to prevent flickering.
+
+## User Roles and Visibility
+
+### Internal Users
+
+Internal users (admin, operators) see full booking details:
+- Provider ID and material IDs in event titles
+- Detailed tooltips with provider names and truck plates
+- All booking information
+
+### External Users
+
+External users (providers, carriers) have limited visibility:
+
+```typescript
+get isExternalUser(): boolean {
+  return this._loginService.currentUser?.instance === 'entidad';
+}
+```
+
+- Events show only "OCUPADO" (occupied)
+- No tooltips or detailed information
+- Can only see time slot availability
+
+<Info>
+  External users can still identify available time slots by seeing where bookings are NOT displayed, helping them plan their own reservations.
+</Info>
+
+## Calendar Modal for Booking Creation
+
+When creating bookings, users can open a calendar modal to select time slots:
+
+```typescript
+const dialogRef = this.dialog.open(CalendarModalComponent, {
+  maxWidth: '95vw',
+  width: '65%',
+  maxHeight: '90vh',
+  data: {
+    muelles: this.itemsDisponible.muelles,
+    duracionEntrega: camion?.tiempo_descarga_1,
+  },
+  panelClass: 'custom-calendar-dialog',
+});
+
+dialogRef.afterClosed().subscribe((selectedDate: CalendarReservation) => {
+  if (selectedDate) {
+    this.bookingform.patchValue({
+      inicio: selectedDate.start,
+      fin: selectedDate.end,
+      muelle: selectedDate.resourceId,
+      duracion_entrega: camion?.tiempo_descarga_1?.toString() ?? '0',
+    });
+  }
+});
+```
+
+The modal returns a `CalendarReservation` object with:
+- `start`: ISO datetime string
+- `end`: ISO datetime string
+- `resourceId`: Dock ID
+
+## Route Configuration
+
+The calendar is available at the root path:
+
+```typescript
+{ path: 'calendar', component: CalendarPageComponent },
+{ path: '', redirectTo: 'calendar', pathMatch: 'full' },
+```
+
+<Info>
+  The calendar is the default landing page for logged-in users, providing immediate visibility into schedule status.
+</Info>
+
+## Performance Considerations
+
+- Events are filtered client-side for instant dock toggling
+- Business hours are recalculated only when dock selection changes
+- Loading state prevents premature rendering
+- Event tooltips use efficient event listeners with proper cleanup
+
+## Related Features
+
+- [Bookings](/features/bookings) - Create and manage reservations
+- [Docks](/features/docks) - Configure dock schedules
+- [Materials](/features/materials) - Material-based filtering

@@ -1,0 +1,238 @@
+---
+title: 'User Management'
+description: 'Manage users, roles, and permissions in Reserva Camions'
+icon: 'users'
+---
+
+## Overview
+
+The user management system in Reserva Camions provides comprehensive control over user accounts, roles, and permissions. Administrators can create, edit, and manage user profiles with role-based access control (RBAC).
+
+## User Model
+
+Users in the system are defined by the `Profile` interface:
+
+```typescript
+export interface Profile {
+  id?: string,
+  nombre: string,
+  apellidos?: string,
+  username: string,
+  contraseña: string,
+  email: string,
+  password?: string,
+  NIF?: string,
+  tel1?: number,
+  rol_id?: number,
+  idioma?: 'es' | 'en' | 'fr' | 'cat',
+
+  // Relaciones
+  roles?: Rol[],
+  rolesFormated?: string;
+}
+```
+
+## User Fields
+
+<ParamField path="nombre" type="string" required>
+  First name of the user
+</ParamField>
+
+<ParamField path="apellidos" type="string">
+  Last name(s) of the user
+</ParamField>
+
+<ParamField path="username" type="string" required>
+  Unique username for system login
+</ParamField>
+
+<ParamField path="email" type="string" required>
+  User's email address for notifications and login
+</ParamField>
+
+<ParamField path="NIF" type="string">
+  National identification number
+</ParamField>
+
+<ParamField path="tel1" type="number">
+  Primary phone number
+</ParamField>
+
+<ParamField path="rol_id" type="number">
+  ID of the assigned role
+</ParamField>
+
+<ParamField path="idioma" type="'es' | 'en' | 'fr' | 'cat'">
+  Preferred language for the user interface
+  - `es`: Spanish (Español)
+  - `en`: English
+  - `fr`: French (Français)
+  - `cat`: Catalan (Català)
+</ParamField>
+
+## Role-Based Access Control
+
+Roles define what actions users can perform in the system:
+
+```typescript
+export interface Rol {
+  rol_id: number,
+  nombre: string,
+  descripcion: string,
+}
+```
+
+<Warning>
+Assigning roles requires careful consideration. Users inherit all permissions associated with their role. Always follow the principle of least privilege.
+</Warning>
+
+## User Management Routes
+
+| Route | Purpose |
+|-------|--------|
+| `/users` | List all users |
+| `/users/add` | Create a new user |
+| `/users/edit` | Edit an existing user |
+| `/users/role` | Manage user roles |
+
+## Viewing Users
+
+The user list displays key information:
+
+```typescript
+columns = [
+  { key: 'nombre', label: 'Nombre' },
+  { key: 'apellidos', label: 'Apelllido' },
+  { key: 'rol.nombre', label: 'Rol' },
+  { key: 'NIF', label: 'NIF' },
+  { key: 'email', label: 'Email' },
+  { key: 'tel1', label: 'Telf. 1' },
+];
+```
+
+Users are loaded from the API and their roles are formatted for display:
+
+```typescript
+this._userPageService.getUser().subscribe({
+  next: (users: Profile[]) => {
+    this.users = users.map((user) => {
+      user.rolesFormated = user.roles?.map(r => r.nombre).join(', ') || '';
+      return user;
+    })
+  }
+})
+```
+
+## Creating and Editing Users
+
+The user add/update component handles both creating new users and editing existing ones:
+
+### Create New User
+
+<Steps>
+  <Step title="Navigate to Add User">
+    Go to `/users/add` to access the user creation form
+  </Step>
+  
+  <Step title="Fill Required Fields">
+    Enter the user's name, username, email, and password
+  </Step>
+  
+  <Step title="Assign Role">
+    Select the appropriate role for the user
+  </Step>
+  
+  <Step title="Set Language Preference">
+    Choose the user's preferred interface language (es, en, fr, or cat)
+  </Step>
+  
+  <Step title="Submit">
+    Save the user to create the account
+  </Step>
+</Steps>
+
+### Edit Existing User
+
+To edit a user, navigate to `/users/edit` with the user data:
+
+```typescript
+onEdit(user: Profile) {
+  this.router.navigate(['users/edit'], {
+    state: {
+      user: { ...user },
+      method: 'update'
+    }
+  });
+}
+```
+
+<Warning>
+When editing users, be cautious about changing roles. Role changes take effect immediately and may impact the user's ability to access certain features.
+</Warning>
+
+## Deleting Users
+
+Deleting a user removes them from the system:
+
+```typescript
+onDelete(user: Profile) {
+  this._userPageService.deleteUser(user).subscribe({
+    next: () => {
+      this.loadDefaultData();
+      this.toastr.success('Usuario eliminado correctamente','Èxito');
+    },
+    error: (err) => {
+      console.error('Error deleting user', err);
+    }
+  })
+}
+```
+
+<Warning>
+Deleting users is permanent. Ensure you have proper backups and that the user is no longer needed before deletion.
+</Warning>
+
+## Multi-language Support
+
+Reserva Camions supports four languages:
+
+- **Spanish (es)**: Default language
+- **English (en)**: English interface
+- **French (fr)**: French interface
+- **Catalan (cat)**: Catalan interface
+
+Users can set their preferred language in their profile, and the interface will be displayed accordingly.
+
+## Best Practices
+
+<CardGroup cols={2}>
+  <Card title="Strong Passwords" icon="lock">
+    Enforce strong password policies for all users
+  </Card>
+  
+  <Card title="Regular Audits" icon="clipboard-check">
+    Periodically review user accounts and remove inactive users
+  </Card>
+  
+  <Card title="Role Assignment" icon="user-shield">
+    Assign roles based on job responsibilities
+  </Card>
+  
+  <Card title="Contact Information" icon="envelope">
+    Keep email and phone numbers up to date for notifications
+  </Card>
+</CardGroup>
+
+## Permission Considerations
+
+<Warning>
+**Administrator Access**: Only grant administrator roles to trusted personnel who need full system access.
+</Warning>
+
+<Warning>
+**Data Privacy**: User data includes personal information. Ensure compliance with data protection regulations (GDPR, etc.).
+</Warning>
+
+<Info>
+Users can only see and manage data according to their assigned role permissions. The system automatically filters available actions based on the current user's role.
+</Info>

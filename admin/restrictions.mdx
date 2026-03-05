@@ -1,0 +1,394 @@
+---
+title: 'Booking Restrictions'
+description: 'Configure and manage restriction rules for dock bookings in Reserva Camions'
+icon: 'ban'
+---
+
+## Overview
+
+Restriction management allows you to define rules that prevent certain docks from being used when specific other docks are occupied. This is essential for managing physical constraints, safety regulations, and operational efficiency.
+
+## Restriction Model
+
+Restrictions are defined by a simple but powerful model:
+
+```typescript
+export interface Restriction {
+  id: number;
+  muelle_id: number;
+  muelle_restringido_id: number;
+}
+```
+
+<Info>
+A restriction creates a relationship between two docks: when `muelle_id` is occupied, `muelle_restringido_id` cannot be used for bookings during that time.
+</Info>
+
+## How Restrictions Work
+
+Restrictions are bidirectional by default in Reserva Camions:
+
+```typescript
+onCheckboxChange(rowId: number, colId: number, checked: boolean) {
+  // Marcar espejo si es bidireccional
+  this.matrix[colId][rowId] = checked;
+}
+```
+
+<Warning>
+**Bidirectional Restrictions**: When you restrict Dock A from Dock B, Dock B is automatically restricted from Dock A. This prevents conflicts in both directions.
+</Warning>
+
+## Restriction Management Route
+
+| Route | Purpose |
+|-------|--------|
+| `/restrictions` | Matrix view for managing all dock restrictions |
+
+## The Restriction Matrix
+
+The restriction management interface uses a matrix view where:
+
+- **Rows** represent the primary dock (muelle_id)
+- **Columns** represent the restricted dock (muelle_restringido_id)
+- **Checkboxes** indicate active restrictions
+- **Diagonal cells** are disabled (a dock cannot restrict itself)
+
+```typescript
+rows: { id: number, nombre: string }[] = [];
+headers: { id: number, nombre: string }[] = [];
+matrix: any = {};
+```
+
+### Matrix Initialization
+
+The system builds the matrix from available docks:
+
+```typescript
+this._restrictionService.getMuelles().subscribe({
+  next: (muelles: Muelle[]) => {
+    this.headers = muelles.map(m => ({ id: m.muelle_id, nombre: m.nombre }));
+    this.rows = [...this.headers];
+
+    // Initialize matrix to false
+    muelles.forEach(m1 => {
+      this.matrix[m1.muelle_id] = {};
+      muelles.forEach(m2 => {
+        this.matrix[m1.muelle_id][m2.muelle_id] = false;
+      });
+    });
+
+    // Load existing restrictions
+    this._restrictionService.getRestricciones().subscribe({
+      next: (restricciones: Restriction[]) => {
+        restricciones.forEach(r => {
+          this.matrix[r.muelle_id][r.muelle_restringido_id] = true;
+        });
+      }
+    });
+  }
+});
+```
+
+## Viewing the Restriction Matrix
+
+The HTML template creates an interactive table:
+
+```html
+<table class="matrix-table">
+  <thead>
+    <tr>
+      <th></th>
+      @for (header of headers; track header.id) {
+        <th>{{ header.nombre }}</th>
+      }
+    </tr>
+  </thead>
+  <tbody>
+    @for (row of rows; track row.id) {
+      <tr>
+        <th>{{ row.nombre }}</th>
+        @for (col of headers; track col.id) {
+          <td [class.diagonal]="row.id === col.id">
+            @if (row.id !== col.id) {
+              <mat-checkbox 
+                [(ngModel)]="matrix[row.id][col.id]"
+                (change)="onCheckboxChange(row.id, col.id, $event.checked)"
+              ></mat-checkbox>
+            }
+          </td>
+        }
+      </tr>
+    }
+  </tbody>
+</table>
+```
+
+## Types of Restrictions
+
+<Accordion title="Physical Proximity Restrictions">
+  When docks are physically adjacent, using both simultaneously may not be possible due to space constraints. For example:
+  
+  - **Loading bay 1** and **Loading bay 2** share a common access ramp
+  - Large trucks at Dock A block access to Dock B
+  - Shared equipment or resources between adjacent docks
+  
+  <Warning>
+  Always configure proximity restrictions to prevent double-booking of physically incompatible docks.
+  </Warning>
+</Accordion>
+
+<Accordion title="Safety Regulations">
+  Certain operations cannot occur simultaneously due to safety regulations:
+  
+  - **Hazardous materials**: Chemical dock cannot operate when food dock is in use
+  - **Heavy machinery**: Crane operations restrict nearby dock access
+  - **Fire safety**: Emergency access routes must remain clear
+  
+  <Warning>
+  Safety-based restrictions are non-negotiable. Document the safety reason when creating these restrictions.
+  </Warning>
+</Accordion>
+
+<Accordion title="Operational Efficiency">
+  Strategic restrictions can improve operations:
+  
+  - **Dedicated lanes**: Reserve docks for specific carriers or providers
+  - **Traffic flow**: Prevent congestion by limiting simultaneous operations
+  - **Specialized equipment**: Restrict docks that share forklifts or handling equipment
+  
+  <Info>
+  Operational restrictions can be adjusted based on demand patterns and seasonal variations.
+  </Info>
+</Accordion>
+
+<Accordion title="Truck Type Restrictions">
+  Some dock combinations don't work with certain truck types:
+  
+  ```typescript
+  export interface TipoCamion {
+    tipo_camion_id: number,
+    nombre: string,
+    tiempo_descarga_1: number,
+    bloqueo_muelles: boolean,  // Blocks adjacent docks
+  }
+  ```
+  
+  - **Articulated trucks**: May block multiple docks due to size
+  - **Long trailers**: Require additional clearance
+  - **Oversized loads**: Need exclusive dock access
+  
+  <Warning>
+  The `bloqueo_muelles` property indicates trucks that automatically trigger restrictions. Ensure these match your physical restrictions.
+  </Warning>
+</Accordion>
+
+## Saving Restrictions
+
+The system tracks changes and applies them efficiently:
+
+```typescript
+saveMatrix() {
+  const toAdd: { muelle_id: number, muelle_restringido_id: number }[] = [];
+  const toDelete: { muelle_id: number, muelle_restringido_id: number }[] = [];
+
+  this.rows.forEach(row => {
+    this.headers.forEach(col => {
+      if (row.id !== col.id) {
+        const key = `${row.id}-${col.id}`;
+        const checked = this.matrix[row.id][col.id];
+
+        if (checked && !this.originalSet.has(key)) {
+          // New restriction
+          toAdd.push({ muelle_id: row.id, muelle_restringido_id: col.id });
+        }
+
+        if (!checked && this.originalSet.has(key)) {
+          // Removed restriction
+          toDelete.push({ muelle_id: row.id, muelle_restringido_id: col.id });
+        }
+      }
+    });
+  });
+
+  // Apply changes
+  if (toAdd.length) {
+    this._restrictionService.addRestriccion(toAdd).subscribe({
+      next: () => this.toastr.success("Restricciones añadidas"),
+      error: () => this.toastr.error("Error al añadir restricciones")
+    });
+  }
+
+  if (toDelete.length) {
+    this._restrictionService.deleteRestriccion(toDelete).subscribe({
+      next: () => this.toastr.success("Restricciones eliminadas"),
+      error: () => this.toastr.error("Error al eliminar restricciones")
+    });
+  }
+}
+```
+
+<Info>
+The system only sends changes to the server, not the entire matrix. This makes updates fast and efficient even with many docks.
+</Info>
+
+## Dock Information
+
+Understanding dock structure is important for restrictions:
+
+```typescript
+export interface Muelle {
+  muelle_id: number,
+  color: string,
+  descripcion: string,
+  nombre: string,
+  empresa: Carrier,
+  empresa_id: number,
+  horarios: HorarioMuelle[],
+}
+```
+
+Each dock has:
+- **Unique ID**: Used in restriction relationships
+- **Name**: Displayed in the matrix
+- **Description**: Additional context for restriction decisions
+- **Carrier assignment**: Some docks may be dedicated to specific carriers
+- **Operating hours**: Restrictions apply during dock operating hours
+
+## Restriction Best Practices
+
+<Warning>
+**Test Before Deployment**: After adding restrictions, test booking scenarios to ensure the rules work as intended without being overly restrictive.
+</Warning>
+
+<Warning>
+**Document Physical Layout**: Maintain a physical layout diagram showing which docks are adjacent or share resources. This helps when configuring restrictions.
+</Warning>
+
+<Warning>
+**Regular Reviews**: Review restrictions quarterly to ensure they still match operational needs. Facility changes may require restriction updates.
+</Warning>
+
+<Warning>
+**Communication**: Inform booking coordinators and providers about major restriction changes that affect scheduling.
+</Warning>
+
+## Bidirectional vs Unidirectional
+
+The current implementation uses bidirectional restrictions:
+
+```typescript
+/**
+ * El dia que se quiera pasar de bidireccional a unidireccional, 
+ * este es el método que hay que modificar y simplemente eliminar 
+ * este código y quitar el evento (change) al checkbox
+ */
+onCheckboxChange(rowId: number, colId: number, checked: boolean) {
+  this.matrix[colId][rowId] = checked;
+}
+```
+
+<Info>
+**Future Enhancement**: The code includes a note that the system can be converted to unidirectional restrictions by removing the `onCheckboxChange` method. This would allow Dock A to restrict Dock B without Dock B automatically restricting Dock A.
+</Info>
+
+## Common Restriction Scenarios
+
+### Scenario 1: Adjacent Docks
+
+```
+Dock 1 ⟷ Dock 2 (physically adjacent)
+```
+
+**Restriction**: When Dock 1 is occupied by a large truck, Dock 2 cannot be used.
+
+**Configuration**: Check the box at Dock 1 row × Dock 2 column
+
+### Scenario 2: Shared Equipment
+
+```
+Dock A, Dock B, Dock C (share the same forklift)
+```
+
+**Restriction**: Only one of these three docks can operate at a time.
+
+**Configuration**: Create restrictions between all pairs: A⟷B, A⟷C, B⟷C
+
+### Scenario 3: Safety Zone
+
+```
+Dock X (hazardous materials) ⟷ Dock Y (food products)
+```
+
+**Restriction**: These docks cannot operate simultaneously due to contamination risk.
+
+**Configuration**: Check the box at Dock X row × Dock Y column
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Bookings are being rejected unexpectedly">
+    **Cause**: Overly restrictive configuration blocking valid bookings.
+    
+    **Solution**: Review the restriction matrix and remove unnecessary restrictions. Check for chains of restrictions that inadvertently block many docks.
+  </Accordion>
+  
+  <Accordion title="Changes to restrictions not taking effect">
+    **Cause**: Restrictions not saved or cached data on the booking page.
+    
+    **Solution**: 
+    1. Click "ACTUALIZAR" (Update) button after making changes
+    2. Refresh the booking page to clear cache
+    3. Verify changes persisted by reloading the restrictions page
+  </Accordion>
+  
+  <Accordion title="Unable to delete a restriction">
+    **Cause**: Active bookings may reference the restriction.
+    
+    **Solution**: Wait for active bookings to complete, or reschedule them before removing the restriction.
+  </Accordion>
+  
+  <Accordion title="Matrix shows wrong dock names">
+    **Cause**: Dock information has changed but restrictions page not refreshed.
+    
+    **Solution**: Reload the page. The matrix rebuilds from current dock data on each load.
+  </Accordion>
+</AccordionGroup>
+
+## API Operations
+
+The restriction service handles three operations:
+
+1. **Get Docks**: `getMuelles()` - Retrieves all docks for matrix construction
+2. **Get Restrictions**: `getRestricciones()` - Loads existing restrictions
+3. **Add Restrictions**: `addRestriccion(restrictions[])` - Bulk adds new restrictions
+4. **Delete Restrictions**: `deleteRestriccion(restrictions[])` - Bulk removes restrictions
+
+<Info>
+Bulk operations allow efficient updates when changing multiple restrictions at once. The system batches changes and applies them in a single transaction.
+</Info>
+
+## Impact on Booking System
+
+When a user creates or modifies a booking, the system:
+
+1. Checks the requested dock and time slot
+2. Queries all active restrictions for that dock
+3. Verifies no restricted docks have overlapping bookings
+4. Accepts or rejects the booking based on restriction rules
+
+<Warning>
+Restrictions are enforced in real-time during booking creation. Users will receive an error message if their selected dock is restricted due to an existing booking.
+</Warning>
+
+## Performance Considerations
+
+For facilities with many docks:
+
+- **Matrix size**: N docks creates an N×N matrix (N² cells)
+- **Large facilities**: 20 docks = 400 cells in the matrix
+- **Very large facilities**: Consider grouping docks or using zones
+
+<Info>
+The checkbox state is stored in memory as a JavaScript object. Even with 50 docks (2,500 cells), performance remains excellent on modern browsers.
+</Info>

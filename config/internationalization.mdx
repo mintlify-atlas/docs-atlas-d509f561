@@ -1,0 +1,503 @@
+---
+title: 'Internationalization'
+description: 'Configure multilingual support and manage translations'
+icon: 'globe'
+---
+
+## Overview
+
+Reserva Camions provides comprehensive multilingual support through Angular's `@ngx-translate` library. The system includes built-in translations for Spanish, English, Catalan, and French, ensuring accessibility for diverse user bases.
+
+## Supported Languages
+
+The application supports four languages out of the box:
+
+<CardGroup cols={2}>
+  <Card title="Spanish" icon="es">
+    `es.json` - Default language
+  </Card>
+  <Card title="English" icon="gb">
+    `en.json` - International support
+  </Card>
+  <Card title="Catalan" icon="cat">
+    `ca.json` - Regional language
+  </Card>
+  <Card title="French" icon="fr">
+    `fr.json` - Additional European support
+  </Card>
+</CardGroup>
+
+## Translation Configuration
+
+The i18n system is configured in the main application bootstrap:
+
+```typescript
+import { TranslateModule, TranslateLoader } from '@ngx-translate/core';
+import { TranslateHttpLoader } from '@ngx-translate/http-loader';
+import { HttpClient } from '@angular/common/http';
+
+export function HttpLoaderFactory(http: HttpClient) {
+  return new TranslateHttpLoader(http, './assets/i18n/', '.json');
+}
+
+bootstrapApplication(AppComponent, {
+  providers: [
+    provideRouter(routes),
+    importProvidersFrom(
+      HttpClientModule,
+      TranslateModule.forRoot({
+        loader: {
+          provide: TranslateLoader,
+          useFactory: HttpLoaderFactory,
+          deps: [HttpClient]
+        }
+      })
+    )
+  ]
+});
+```
+
+### Translation File Location
+
+All translation files are located in:
+
+```
+src/assets/i18n/
+├── en.json
+├── es.json
+├── ca.json
+└── fr.json
+```
+
+The `HttpLoaderFactory` automatically loads the appropriate file based on the selected language.
+
+## Translation Structure
+
+Translation files use a nested JSON structure organized by feature area:
+
+### Common UI Elements
+
+<Tabs>
+  <Tab title="English">
+    ```json
+    {
+      "DASHBOARD": "Dashboard",
+      "WELCOME": "Welcome to your dashboard",
+      "STATS": "Statistics",
+      "USERS": "Users",
+      "SETTINGS": "Settings",
+      "LOGOUT": "Log out",
+      "PROFILE": "Profile",
+      "ACTIVITY": "Recent activity",
+      "NOTIFICATIONS": "Notifications"
+    }
+    ```
+  </Tab>
+  
+  <Tab title="Spanish">
+    ```json
+    {
+      "DASHBOARD": "Panel de Control",
+      "WELCOME": "Bienvenido a tu panel de control",
+      "STATS": "Estadísticas",
+      "USERS": "Usuarios",
+      "SETTINGS": "Configuración",
+      "LOGOUT": "Cerrar sesión",
+      "PROFILE": "Perfil",
+      "ACTIVITY": "Actividad reciente",
+      "NOTIFICATIONS": "Notificaciones"
+    }
+    ```
+  </Tab>
+  
+  <Tab title="Catalan">
+    ```json
+    {
+      "DASHBOARD": "Tauler de control",
+      "WELCOME": "Benvingut al teu tauler",
+      "STATS": "Estadístiques",
+      "USERS": "Usuaris",
+      "SETTINGS": "Configuració",
+      "LOGOUT": "Tancar sessió",
+      "PROFILE": "Perfil",
+      "ACTIVITY": "Activitat recent",
+      "NOTIFICATIONS": "Notificacions"
+    }
+    ```
+  </Tab>
+  
+  <Tab title="French">
+    ```json
+    {
+      "DASHBOARD": "Tableau de bord",
+      "WELCOME": "Bienvenue sur votre tableau de bord",
+      "STATS": "Statistiques",
+      "USERS": "Utilisateurs",
+      "SETTINGS": "Paramètres",
+      "LOGOUT": "Se déconnecter",
+      "PROFILE": "Profil",
+      "ACTIVITY": "Activité récente",
+      "NOTIFICATIONS": "Notifications"
+    }
+    ```
+  </Tab>
+</Tabs>
+
+### Form Fields
+
+Form translations are grouped under the `FORM` namespace:
+
+<CodeGroup>
+```json English
+{
+  "FORM": {
+    "CONTACT_NAME": "Contact Name",
+    "EMAIL": "Email",
+    "PIN": "PIN",
+    "TEL1": "Phone 1",
+    "TEL2": "Phone 2",
+    "PASSWORD": "Password",
+    "SUBMIT": "Submit"
+  }
+}
+```
+
+```json Spanish
+{
+  "FORM": {
+    "CONTACT_NAME": "Nombre de contacto",
+    "EMAIL": "Correo electrónico",
+    "PIN": "PIN",
+    "TEL1": "Teléfono 1",
+    "TEL2": "Teléfono 2",
+    "PASSWORD": "Contraseña",
+    "SUBMIT": "Enviar"
+  }
+}
+```
+
+```json Catalan
+{
+  "FORM": {
+    "CONTACT_NAME": "Nom de contacte",
+    "EMAIL": "Correu electrònic",
+    "PIN": "PIN",
+    "TEL1": "Telèfon 1",
+    "TEL2": "Telèfon 2",
+    "PASSWORD": "Contrasenya",
+    "SUBMIT": "Enviar"
+  }
+}
+```
+
+```json French
+{
+  "FORM": {
+    "CONTACT_NAME": "Nom du contact",
+    "EMAIL": "E-mail",
+    "PIN": "Code PIN",
+    "TEL1": "Téléphone 1",
+    "TEL2": "Téléphone 2",
+    "PASSWORD": "Mot de passe",
+    "SUBMIT": "Envoyer"
+  }
+}
+```
+</CodeGroup>
+
+### Feature-Specific Translations
+
+#### Booking Page
+
+<Tabs>
+  <Tab title="English">
+    ```json
+    {
+      "BOOKING_PAGE": {
+        "TITLE": "Bookings",
+        "HORA_INICIO": "Start time",
+        "TIPO_CAMION": "Truck type 1",
+        "MATRICULA_CAMION": "Truck license plate 1",
+        "ID_MATERIALS": "Material ID",
+        "MUELLE": "Dock",
+        "CANTIDAD": "Quantity",
+        "ID_PROVEEDOR": "Supplier ID",
+        "PEDIDO": "Order",
+        "DOCUMENTOS": "Documents",
+        "ACCIONES": "Actions",
+        "ANADIR": "Add booking"
+      }
+    }
+    ```
+  </Tab>
+  
+  <Tab title="Spanish">
+    ```json
+    {
+      "BOOKING_PAGE": {
+        "TITLE": "Reservas",
+        "HORA_INICIO": "Hora de inicio",
+        "TIPO_CAMION": "Tipo de camión 1",
+        "MATRICULA_CAMION": "Matrícula del camión 1",
+        "ID_MATERIALS": "Materiales",
+        "MUELLE": "Muelles",
+        "CANTIDAD": "Cantidad",
+        "ID_PROVEEDOR": "Proveedor",
+        "PEDIDO": "Pedido",
+        "DOCUMENTOS": "Documentos",
+        "ACCIONES": "Acciones",
+        "ANADIR": "Añadir reserva"
+      }
+    }
+    ```
+  </Tab>
+  
+  <Tab title="Catalan">
+    ```json
+    {
+      "BOOKING_PAGE": {
+        "TITLE": "Reserves",
+        "HORA_INICIO": "Hora d'inici",
+        "TIPO_CAMION": "Tipus de camió 1",
+        "MATRICULA_CAMION": "Matrícula del camió 1",
+        "ID_MATERIALS": "ID de materials",
+        "MUELLE": "Moll",
+        "CANTIDAD": "Quantitat",
+        "ID_PROVEEDOR": "ID del proveïdor",
+        "PEDIDO": "Comanda",
+        "DOCUMENTOS": "Documents",
+        "ACCIONES": "Accions",
+        "ANADIR": "Afegeix reserva"
+      }
+    }
+    ```
+  </Tab>
+  
+  <Tab title="French">
+    ```json
+    {
+      "BOOKING_PAGE": {
+        "TITLE": "Réservations",
+        "HORA_INICIO": "Heure de début",
+        "TIPO_CAMION": "Type de camion 1",
+        "MATRICULA_CAMION": "Plaque du camion 1",
+        "ID_MATERIALS": "ID matériaux",
+        "MUELLE": "Quai",
+        "CANTIDAD": "Quantité",
+        "ID_PROVEEDOR": "ID fournisseur",
+        "PEDIDO": "Commande",
+        "DOCUMENTOS": "Documents",
+        "ACCIONES": "Actions",
+        "ANADIR": "Ajouter une réservation"
+      }
+    }
+    ```
+  </Tab>
+</Tabs>
+
+#### Restrictions Page
+
+<CodeGroup>
+```json English
+{
+  "RESTRICTION_PAGE": {
+    "TITLE": "Restrictions",
+    "DIA": "Day",
+    "MUELLE": "Dock",
+    "TIPO_CAMION": "Truck type",
+    "ID_PROVEEDOR": "Supplier ID",
+    "ACCIONES": "Actions",
+    "ANADIR": "Add restriction"
+  }
+}
+```
+
+```json Spanish
+{
+  "RESTRICTION_PAGE": {
+    "TITLE": "Restricciones",
+    "DIA": "Día",
+    "MUELLE": "Muelle",
+    "TIPO_CAMION": "Tipo de camión",
+    "ID_PROVEEDOR": "ID del proveedor",
+    "ACCIONES": "Acciones",
+    "ANADIR": "Añadir restricción"
+  }
+}
+```
+
+```json Catalan
+{
+  "RESTRICTION_PAGE": {
+    "TITLE": "Restriccions",
+    "DIA": "Dia",
+    "MUELLE": "Moll",
+    "TIPO_CAMION": "Tipus de camió",
+    "ID_PROVEEDOR": "ID del proveïdor",
+    "ACCIONES": "Accions",
+    "ANADIR": "Afegeix restricció"
+  }
+}
+```
+
+```json French
+{
+  "RESTRICTION_PAGE": {
+    "TITLE": "Restrictions",
+    "DIA": "Jour",
+    "MUELLE": "Quai",
+    "TIPO_CAMION": "Type de camion",
+    "ID_PROVEEDOR": "ID fournisseur",
+    "ACCIONES": "Actions",
+    "ANADIR": "Ajouter une restriction"
+  }
+}
+```
+</CodeGroup>
+
+## Using Translations in Components
+
+### In Templates
+
+Use the `translate` pipe in your Angular templates:
+
+```html
+<h1>{{ 'DASHBOARD' | translate }}</h1>
+<p>{{ 'WELCOME' | translate }}</p>
+<button>{{ 'FORM.SUBMIT' | translate }}</button>
+```
+
+### In Component Code
+
+Inject the `TranslateService` to use translations programmatically:
+
+```typescript
+import { TranslateService } from '@ngx-translate/core';
+
+export class MyComponent {
+  constructor(private translate: TranslateService) {
+    // Get translated value
+    const title = this.translate.instant('BOOKING_PAGE.TITLE');
+    
+    // Get translated value with subscription
+    this.translate.get('FORM.SUBMIT').subscribe((text: string) => {
+      console.log(text);
+    });
+  }
+}
+```
+
+## Adding New Translations
+
+<Steps>
+  <Step title="Identify Translation Key">
+    Choose a descriptive, uppercase key for your translation. Use dot notation for nested structures:
+    
+    ```
+    FEATURE_NAME.SPECIFIC_ELEMENT
+    ```
+  </Step>
+  
+  <Step title="Add to All Language Files">
+    Add the same key with appropriate translations to all four language files:
+    
+    - `/src/assets/i18n/en.json`
+    - `/src/assets/i18n/es.json`
+    - `/src/assets/i18n/ca.json`
+    - `/src/assets/i18n/fr.json`
+  </Step>
+  
+  <Step title="Use Consistent Structure">
+    Maintain the same JSON structure across all files:
+    
+    ```json
+    {
+      "NEW_FEATURE": {
+        "TITLE": "...",
+        "DESCRIPTION": "...",
+        "ACTION_BUTTON": "..."
+      }
+    }
+    ```
+  </Step>
+  
+  <Step title="Test All Languages">
+    Verify that translations display correctly in each supported language
+  </Step>
+</Steps>
+
+## Language Switching
+
+To implement language switching in your application:
+
+```typescript
+import { TranslateService } from '@ngx-translate/core';
+
+export class LanguageSelectorComponent {
+  constructor(private translate: TranslateService) {
+    // Set default language
+    this.translate.setDefaultLang('es');
+  }
+  
+  switchLanguage(lang: string) {
+    this.translate.use(lang);
+  }
+}
+```
+
+HTML template:
+
+```html
+<select (change)="switchLanguage($event.target.value)">
+  <option value="es">Español</option>
+  <option value="en">English</option>
+  <option value="ca">Català</option>
+  <option value="fr">Français</option>
+</select>
+```
+
+## Best Practices
+
+<Info>
+  **Consistent Keys**: Use uppercase keys with underscores (e.g., `BOOKING_PAGE`, `ADD_BUTTON`)
+</Info>
+
+<Info>
+  **Namespace Features**: Group related translations under feature-specific namespaces
+</Info>
+
+<Info>
+  **Complete Coverage**: Always add translations for all four supported languages simultaneously
+</Info>
+
+<Warning>
+  **Avoid Hardcoded Text**: Never hardcode user-facing text in components. Always use translation keys.
+</Warning>
+
+<Warning>
+  **Test All Languages**: Verify translations in all languages, especially for dynamic content and plurals
+</Warning>
+
+## Translation Key Reference
+
+Common translation key patterns used in Reserva Camions:
+
+| Pattern | Example | Usage |
+|---------|---------|-------|
+| `FEATURE_PAGE.TITLE` | `BOOKING_PAGE.TITLE` | Page titles |
+| `FEATURE_PAGE.FIELD_NAME` | `BOOKING_PAGE.HORA_INICIO` | Form fields |
+| `FEATURE_PAGE.ACCIONES` | `RESTRICTION_PAGE.ACCIONES` | Action columns |
+| `FEATURE_PAGE.ANADIR` | `BOOKING_PAGE.ANADIR` | Add buttons |
+| `FORM.FIELD_NAME` | `FORM.EMAIL` | Generic form fields |
+| `COMMON.ACTION` | `COMMON.SAVE` | Reusable actions |
+
+## Related Configuration
+
+<CardGroup cols={2}>
+  <Card title="User Settings" icon="user-gear" href="/admin/users">
+    Configure user language preferences
+  </Card>
+  <Card title="Status Management" icon="list-check" href="/config/status">
+    Define translatable status values for bookings
+  </Card>
+</CardGroup>

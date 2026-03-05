@@ -1,0 +1,281 @@
+---
+title: 'Status Management'
+description: 'Configure booking status types and manage status workflows'
+icon: 'list-check'
+---
+
+## Overview
+
+Status management allows you to define and control the lifecycle states of bookings in the Reserva Camions system. Status values help track the progress of deliveries from initial scheduling through completion.
+
+## Status Model
+
+The status configuration is defined by the `Status` interface:
+
+```typescript
+export interface Status {
+  estado_id?: number,
+  nombre: string,
+  descripcion?: string,
+}
+```
+
+<ParamField path="estado_id" type="number">
+  Unique identifier for the status (auto-generated)
+</ParamField>
+
+<ParamField path="nombre" type="string" required>
+  Name of the status (e.g., "Pending", "Confirmed", "In Progress", "Completed")
+</ParamField>
+
+<ParamField path="descripcion" type="string">
+  Optional description providing additional context about the status
+</ParamField>
+
+## Managing Status Values
+
+### Viewing All Statuses
+
+Access the status list at `/estados`. The interface displays all configured statuses in a table format:
+
+```typescript
+columns = [
+  { key: 'nombre', label: 'Nombre Status' },
+  { key: 'descripcion', label: 'Descripción' },
+];
+```
+
+### Creating a New Status
+
+<Steps>
+  <Step title="Navigate to Add Page">
+    Go to `/status/add` or click the "Add" button on the status list page
+  </Step>
+  
+  <Step title="Enter Status Details">
+    Fill in the required fields:
+    - **Name**: A clear, descriptive name for the status
+    - **Description**: (Optional) Additional context or usage notes
+  </Step>
+  
+  <Step title="Submit the Form">
+    Click submit to create the new status
+    
+    ```typescript
+    if (this.method === 'post') {
+      request = this._statusAddUpdateService.addStatus(status);
+    }
+    ```
+  </Step>
+  
+  <Step title="Confirmation">
+    Upon success, you'll see a confirmation message and be redirected to `/status`
+    
+    ```typescript
+    this.toastr.success('Status añadido correctamente', 'Éxito');
+    this.router.navigate(['status']);
+    ```
+  </Step>
+</Steps>
+
+### Editing an Existing Status
+
+<Steps>
+  <Step title="Select Status">
+    Click the edit action on any status in the list at `/estados`
+  </Step>
+  
+  <Step title="Navigate to Edit Page">
+    You'll be redirected to `/status/edit` with the status data preloaded
+    
+    ```typescript
+    onEdit(status: Status) {
+      this.router.navigate(['status/edit'], {
+        state: {
+          status: { ...status },
+          method: 'update'
+        }
+      });
+    }
+    ```
+  </Step>
+  
+  <Step title="Modify Fields">
+    Update the status name or description as needed
+  </Step>
+  
+  <Step title="Save Changes">
+    Submit the form to update the status
+    
+    ```typescript
+    if (this.method === 'update') {
+      request = this._statusAddUpdateService.updateStatus(
+        status, 
+        this.initialStatusData!.estado_id
+      );
+    }
+    ```
+  </Step>
+</Steps>
+
+### Deleting a Status
+
+<Warning>
+  Deleting a status is permanent. Ensure no active bookings are using this status before deletion.
+</Warning>
+
+To delete a status:
+
+```typescript
+onDelete(status: Status) {
+  this.isLoading = true;
+  status.estado_id ? this._statusPageService.deleteStatus(status.estado_id).subscribe({
+    next: () => {
+      this.toastr.success('Status eliminado correctamente','Éxito');
+      this.isLoading = false;
+    },
+    error: (err) => {
+      console.error(err);
+      this.isLoading = false;
+    }
+  }) : of(null);
+}
+```
+
+## Common Status Workflows
+
+### Basic Booking Lifecycle
+
+A typical booking progresses through these statuses:
+
+```mermaid
+graph LR
+    A[Pending] --> B[Confirmed]
+    B --> C[In Progress]
+    C --> D[Completed]
+    B --> E[Cancelled]
+```
+
+<Steps>
+  <Step title="Pending">
+    Initial status when a booking is first created. Awaiting confirmation from both supplier and facility.
+  </Step>
+  
+  <Step title="Confirmed">
+    Booking has been verified and scheduled. Both parties have acknowledged the delivery time.
+  </Step>
+  
+  <Step title="In Progress">
+    Truck has arrived at the facility and unloading is underway.
+  </Step>
+  
+  <Step title="Completed">
+    Delivery and unloading finished successfully. Dock is now available.
+  </Step>
+</Steps>
+
+### Extended Workflow with Exceptions
+
+For more complex operations, consider these additional statuses:
+
+- **Pending Approval**: Requires manager authorization
+- **Confirmed**: Approved and scheduled
+- **En Route**: Truck is traveling to facility
+- **Checked In**: Truck arrived, waiting for dock assignment
+- **In Progress**: Active unloading
+- **Quality Check**: Post-unload inspection
+- **Completed**: Finished successfully
+- **Delayed**: Behind schedule
+- **Cancelled**: Booking cancelled
+- **Rejected**: Booking denied
+
+## Status in Translations
+
+Status values should be displayed in the user's selected language. The system supports status translations through the i18n system.
+
+Example translation structure:
+
+<CodeGroup>
+```json English
+{
+  "STATUS_PAGE": {
+    "PENDING": "Pending",
+    "CONFIRMED": "Confirmed",
+    "IN_PROGRESS": "In Progress",
+    "COMPLETED": "Completed",
+    "CANCELLED": "Cancelled"
+  }
+}
+```
+
+```json Spanish
+{
+  "STATUS_PAGE": {
+    "PENDING": "Pendiente",
+    "CONFIRMED": "Confirmado",
+    "IN_PROGRESS": "En Progreso",
+    "COMPLETED": "Completado",
+    "CANCELLED": "Cancelado"
+  }
+}
+```
+
+```json Catalan
+{
+  "STATUS_PAGE": {
+    "PENDING": "Pendent",
+    "CONFIRMED": "Confirmat",
+    "IN_PROGRESS": "En Progrés",
+    "COMPLETED": "Completat",
+    "CANCELLED": "Cancel·lat"
+  }
+}
+```
+</CodeGroup>
+
+## Best Practices
+
+<Info>
+  **Clear Naming**: Use status names that clearly indicate the booking state without ambiguity
+</Info>
+
+<Info>
+  **Consistent Workflow**: Define a logical progression of statuses that reflects your actual operational process
+</Info>
+
+<Info>
+  **Documentation**: Use the description field to document when and how each status should be used
+</Info>
+
+<Warning>
+  **Avoid Duplication**: Don't create multiple statuses that mean the same thing (e.g., "Done" and "Completed")
+</Warning>
+
+## Integration with Bookings
+
+Status values are assigned to bookings to track their current state. Users can:
+
+- Filter bookings by status
+- Generate reports based on status transitions
+- Set up notifications for specific status changes
+- Track booking completion rates
+
+## API Routes
+
+Status management uses these routes:
+
+- **List**: `GET /estados` - View all statuses
+- **Add**: `POST /status/add` - Create new status
+- **Edit**: `PUT /status/edit` - Update existing status
+- **Delete**: `DELETE /status/:id` - Remove status
+
+## Related Features
+
+<CardGroup cols={2}>
+  <Card title="Bookings" icon="calendar-check" href="/features/bookings">
+    Apply status values to track booking progress
+  </Card>
+  <Card title="Internationalization" icon="globe" href="/config/internationalization">
+    Translate status names for multilingual support
+  </Card>
+</CardGroup>

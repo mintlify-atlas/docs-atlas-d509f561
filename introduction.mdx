@@ -1,0 +1,108 @@
+---
+title: Introduction
+description: Welcome to Reserva Camions - La Farga's truck booking and dock management platform
+---
+
+## What is Reserva Camions?
+
+Reserva Camions is a comprehensive truck booking and dock management platform designed specifically for La Farga's logistics operations. The system streamlines the scheduling of truck deliveries across multiple loading docks, ensuring efficient material flow and coordinated operations between providers, carriers, and dock managers.
+
+<Info>
+Reserva Camions is a web-based SaaS application that centralizes all truck booking operations for La Farga facilities.
+</Info>
+
+## Key Features
+
+<CardGroup cols={2}>
+  <Card title="Calendar-Based Booking" icon="calendar">
+    Visual timeline showing all bookings across docks with real-time availability using FullCalendar integration.
+  </Card>
+  
+  <Card title="Multi-Dock Scheduling" icon="truck-loading">
+    Manage multiple loading docks (muelles) simultaneously with configurable time slots and capacity rules.
+  </Card>
+  
+  <Card title="Material Tracking" icon="boxes-stacked">
+    Track up to two materials per booking with quantity management and order number tracking (pedido1, pedido2).
+  </Card>
+  
+  <Card title="Provider & Carrier Management" icon="building">
+    Complete entity management system for providers (proveedores) and carriers (transportistas) with contact information.
+  </Card>
+  
+  <Card title="Role-Based Access Control" icon="user-shield">
+    Differentiated access for administrators, dock managers, providers, and carriers with instance-based permissions.
+  </Card>
+  
+  <Card title="Multilingual Support" icon="language">
+    Built-in support for Spanish, English, French, and Catalan (`es`, `en`, `fr`, `ca`).
+  </Card>
+  
+  <Card title="Truck Type Configuration" icon="truck">
+    Configure and validate truck types (tipo_camion) to ensure appropriate vehicles for each booking.
+  </Card>
+  
+  <Card title="Real-Time Validation" icon="circle-check">
+    Prevent overlapping bookings, validate dock availability, and enforce timing constraints automatically.
+  </Card>
+</CardGroup>
+
+## Who Uses Reserva Camions?
+
+### Administrators (usuarios)
+Internal La Farga staff with full system access who manage:
+- User accounts and roles
+- Dock configurations and schedules
+- System-wide settings and restrictions
+- Reporting and analytics
+
+### Dock Managers
+Operational staff who:
+- Monitor real-time dock schedules
+- Manage booking statuses (estados)
+- Handle day-to-day coordination
+- View detailed booking information
+
+### Providers (proveedores)
+External suppliers who:
+- Create booking requests for deliveries
+- View their scheduled bookings (limited calendar view shows "OCUPADO" for others)
+- Manage their entity information
+- Receive booking notifications
+
+### Carriers (transportistas)
+Transport companies who:
+- View assigned bookings
+- Update truck and driver information
+- Track delivery schedules
+- Coordinate with providers
+
+<Note>
+External users (providers and carriers) have restricted access - they see "OCUPADO" on the calendar for bookings that don't belong to them, protecting sensitive information.
+</Note>
+
+## Core Components
+
+The platform is built around several key modules:
+
+- **Calendar View** (`/calendar`) - Primary interface for viewing and managing bookings
+- **Bookings** (`/bookings`) - Detailed booking creation and management
+- **Providers** (`/provider`) - Provider entity management
+- **Carriers** (`/transportista`) - Carrier management
+- **Materials** (`/materials`) - Material catalog and restrictions
+- **Docks** (`/muelles`) - Dock configuration and timing rules
+- **Reports** (`/report`) - Analytics and operational reports
+
+## Technology Stack
+
+Reserva Camions is built with:
+
+- **Frontend**: Angular standalone components with TypeScript
+- **Calendar**: FullCalendar with resource timeline views
+- **Authentication**: Laravel Sanctum with cookie-based sessions
+- **Routing**: Angular Router with auth guards
+- **State Management**: RxJS BehaviorSubjects
+
+<Tip>
+Ready to get started? Check out the [Quickstart](/quickstart) guide to learn how to create your first booking.
+</Tip>

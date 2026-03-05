@@ -1,0 +1,222 @@
+---
+title: 'Booking'
+description: 'The Reserva (Booking) model represents a dock reservation in the Reserva Camions system'
+---
+
+## Overview
+
+The `Booking` model is the core entity that represents a truck reservation at a loading dock. It contains all the information needed to manage a delivery appointment, including timing, materials, dock assignment, and associated entities like providers and carriers.
+
+## Booking Interface
+
+```typescript
+export interface Booking {
+  reserva_id: number;
+
+  empresa_lfycs?: Company;
+  empresa_lfycs_id: number;
+
+  tipo_camion_id: number;
+  tipo_camion?: TipoCamion;
+
+  material1_id: number;
+  material1?: Material
+
+  material2_id?: number | null;
+  material2?: Material | null;
+
+  proveedor_id: number;
+  proveedor?: Provider
+
+  transportista_id: number;
+  transportista?: Carrier
+
+  muelle_id: number;
+  muelle?: Muelle
+
+  estado_id: number;
+  estado?: Status;
+
+  cantidad1: number;
+  cantidad2?: number;
+  pedido1: string;
+  pedido2?: string | null;
+  matricula_camion: string;
+
+  inicio: string;  // ISO datetime (ej: "2025-11-07T08:00:00Z")
+  fin: string;
+  duracion: number;
+
+  telefono?: string | null;
+  aduana: boolean;
+  notas?: string | null;
+
+  documentos?: BookingDocument[];
+
+  created_at?: string;
+  updated_at?: string;
+}
+```
+
+## Properties
+
+<ResponseField name="reserva_id" type="number" required>
+  Unique identifier for the booking
+</ResponseField>
+
+<ResponseField name="empresa_lfycs_id" type="number" required>
+  ID of the company (LF&CS entity) managing this booking
+</ResponseField>
+
+<ResponseField name="empresa_lfycs" type="Company">
+  The company object associated with this booking
+</ResponseField>
+
+<ResponseField name="tipo_camion_id" type="number" required>
+  ID of the truck type for this booking
+</ResponseField>
+
+<ResponseField name="tipo_camion" type="TipoCamion">
+  The truck type object with details about the vehicle
+</ResponseField>
+
+<ResponseField name="material1_id" type="number" required>
+  ID of the primary material being loaded/unloaded
+</ResponseField>
+
+<ResponseField name="material1" type="Material">
+  The primary material object
+</ResponseField>
+
+<ResponseField name="material2_id" type="number | null">
+  Optional ID of a secondary material
+</ResponseField>
+
+<ResponseField name="material2" type="Material | null">
+  Optional secondary material object
+</ResponseField>
+
+<ResponseField name="proveedor_id" type="number" required>
+  ID of the provider (supplier) for this booking
+</ResponseField>
+
+<ResponseField name="proveedor" type="Provider">
+  The provider object
+</ResponseField>
+
+<ResponseField name="transportista_id" type="number" required>
+  ID of the carrier (transport company) handling the delivery
+</ResponseField>
+
+<ResponseField name="transportista" type="Carrier">
+  The carrier object
+</ResponseField>
+
+<ResponseField name="muelle_id" type="number" required>
+  ID of the assigned loading dock
+</ResponseField>
+
+<ResponseField name="muelle" type="Muelle">
+  The dock object with dock details
+</ResponseField>
+
+<ResponseField name="estado_id" type="number" required>
+  ID of the current booking status
+</ResponseField>
+
+<ResponseField name="estado" type="Status">
+  The status object representing the booking state
+</ResponseField>
+
+<ResponseField name="cantidad1" type="number" required>
+  Quantity of the primary material
+</ResponseField>
+
+<ResponseField name="cantidad2" type="number">
+  Optional quantity of the secondary material
+</ResponseField>
+
+<ResponseField name="pedido1" type="string" required>
+  Order/purchase order number for the primary material
+</ResponseField>
+
+<ResponseField name="pedido2" type="string | null">
+  Optional order number for the secondary material
+</ResponseField>
+
+<ResponseField name="matricula_camion" type="string" required>
+  License plate number of the truck
+</ResponseField>
+
+<ResponseField name="inicio" type="string" required>
+  Start date and time of the booking in ISO 8601 format (e.g., "2025-11-07T08:00:00Z")
+</ResponseField>
+
+<ResponseField name="fin" type="string" required>
+  End date and time of the booking in ISO 8601 format
+</ResponseField>
+
+<ResponseField name="duracion" type="number" required>
+  Duration of the booking in minutes
+</ResponseField>
+
+<ResponseField name="telefono" type="string | null">
+  Optional contact phone number for the booking
+</ResponseField>
+
+<ResponseField name="aduana" type="boolean" required>
+  Whether customs clearance is required for this booking
+</ResponseField>
+
+<ResponseField name="notas" type="string | null">
+  Optional notes or special instructions for the booking
+</ResponseField>
+
+<ResponseField name="documentos" type="BookingDocument[]">
+  Array of documents attached to this booking
+</ResponseField>
+
+<ResponseField name="created_at" type="string">
+  Timestamp when the booking was created
+</ResponseField>
+
+<ResponseField name="updated_at" type="string">
+  Timestamp when the booking was last updated
+</ResponseField>
+
+## BookingDocument Interface
+
+```typescript
+export interface BookingDocument {
+  documento_reserva_id?: number,
+  reserva_id?: number,
+  url?: string,
+  name: string
+}
+```
+
+<ResponseField name="documento_reserva_id" type="number">
+  Unique identifier for the document
+</ResponseField>
+
+<ResponseField name="reserva_id" type="number">
+  ID of the booking this document belongs to
+</ResponseField>
+
+<ResponseField name="url" type="string">
+  URL where the document is stored
+</ResponseField>
+
+<ResponseField name="name" type="string" required>
+  Display name of the document
+</ResponseField>
+
+## Related Models
+
+- [Material](/api/models/material) - Materials being loaded/unloaded
+- [Dock](/api/models/dock) - Loading dock assignment
+- [Provider](/api/models/provider) - Supplier information
+- **Status** - Booking status (pending, confirmed, completed, etc.)
+- **TipoCamion** - Truck type specifications
+- **Carrier** - Transport company details
+- **Company** - LF&CS company entity

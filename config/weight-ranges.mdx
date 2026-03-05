@@ -1,0 +1,233 @@
+---
+title: 'Weight Ranges'
+description: 'Configure weight categories and ranges for material deliveries'
+icon: 'weight-scale'
+---
+
+## Overview
+
+Weight ranges define the minimum and maximum weight limits for material deliveries in the Reserva Camions system. These parameters help categorize loads and ensure proper capacity planning for dock operations.
+
+## Weight Range Model
+
+Weight range configuration uses the `Parametro` interface:
+
+```typescript
+export interface Parametro {
+  clave: string,
+  valor: number
+}
+```
+
+The system maintains two key parameters:
+
+<ParamField path="min_kg" type="number" required>
+  Minimum weight in kilograms for valid deliveries. Must be greater than or equal to 0.
+</ParamField>
+
+<ParamField path="max_kg" type="number" required>
+  Maximum weight in kilograms for deliveries. Must be greater than or equal to `min_kg`.
+</ParamField>
+
+## Weight Range Configuration
+
+Access weight range settings at `/weight/range`.
+
+### Viewing Current Settings
+
+The weight range page displays the current minimum and maximum weight limits:
+
+```typescript
+loadDefaultData() {
+  this._wegithRangePageService.getWeightRange().subscribe({
+    next: (claves: any) => {
+      this.min_kg = claves.min_kg
+      this.max_kg = claves.max_kg;
+      this.buildForm();
+    }
+  });
+}
+```
+
+### Updating Weight Ranges
+
+<Steps>
+  <Step title="Enable Edit Mode">
+    Click the edit button to enable editing of weight range values
+    
+    ```typescript
+    toggleEdit() {
+      if (this.isEditing) {
+        this.isEditing = false;
+      } else {
+        this.isEditing = true;
+      }
+    }
+    ```
+  </Step>
+  
+  <Step title="Set Minimum Weight">
+    Enter the minimum weight value in kilograms
+    
+    <Info>
+      The minimum weight must be at least 0 kg
+    </Info>
+  </Step>
+  
+  <Step title="Set Maximum Weight">
+    Enter the maximum weight value in kilograms
+    
+    <Warning>
+      Maximum weight must be greater than or equal to minimum weight
+    </Warning>
+  </Step>
+  
+  <Step title="Validate and Submit">
+    The form includes built-in validation to ensure data integrity
+    
+    ```typescript
+    // Custom validator: max_kg >= min_kg
+    maxGteMinValidator(group: FormGroup) {
+      const min = group.get('min_kg')?.value;
+      const max = group.get('max_kg')?.value;
+      return max >= min ? null : { maxLessThanMin: true };
+    }
+    ```
+  </Step>
+  
+  <Step title="Confirmation">
+    Upon successful update, you'll receive a success message:
+    
+    ```typescript
+    this.toastr.success('Cantidad actualizada correctamente', ' Éxito');
+    ```
+  </Step>
+</Steps>
+
+## Form Validation
+
+The weight range form includes comprehensive validation:
+
+```typescript
+buildForm() {
+  this.form = this.fb.group({
+    min_kg: [this.min_kg?.clave, [Validators.required, Validators.min(0)]],
+    max_kg: [this.max_kg?.clave, [Validators.required]]
+  }, { validators: this.maxGteMinValidator });
+}
+```
+
+### Validation Rules
+
+<AccordionGroup>
+  <Accordion title="Minimum Weight Validation">
+    - **Required**: Field cannot be empty
+    - **Minimum Value**: Must be at least 0
+    - **Type**: Must be a valid number
+  </Accordion>
+  
+  <Accordion title="Maximum Weight Validation">
+    - **Required**: Field cannot be empty
+    - **Cross-field Validation**: Must be ≥ minimum weight
+    - **Type**: Must be a valid number
+  </Accordion>
+</AccordionGroup>
+
+## Integration with Bookings
+
+Weight ranges are used in the booking system to validate and categorize material deliveries:
+
+```json
+"BOOKING_PAGE": {
+  "CANTIDAD": "Quantity"
+}
+```
+
+The quantity field in bookings should respect the configured weight ranges to ensure:
+- Valid delivery amounts
+- Proper dock capacity allocation
+- Accurate scheduling based on load size
+
+## Update Process
+
+When submitting weight range updates:
+
+```typescript
+onSubmit(): void {
+  if (this.form.valid) {
+    const claves = {
+      min_kg: this.form.value.min_kg,
+      max_kg: this.form.value.max_kg
+    }      
+
+    this._wegithRangePageService.updateWeightRange(claves).subscribe({
+      next: () => {
+        this.loadDefaultData();
+        this.toastr.success('Cantidad actualizada correctamente', ' Éxito');
+        this.isEditing = false;
+      },
+      error: (err) => {
+        console.error(err);
+        this.isEditing = false;
+      }
+    });
+  } else {
+    this.form.markAllAsTouched();
+  }
+}
+```
+
+## Best Practices
+
+<Info>
+  **Realistic Ranges**: Set weight ranges that reflect your actual operational capacity and common delivery sizes
+</Info>
+
+<Info>
+  **Buffer Allowance**: Consider setting maximum weight slightly below physical capacity to account for measurement variations
+</Info>
+
+<Info>
+  **Regular Review**: Periodically review weight ranges to ensure they align with current operational needs and vehicle capabilities
+</Info>
+
+<Warning>
+  **Active Bookings**: Changing weight ranges does not affect existing bookings. Only new bookings will use the updated values.
+</Warning>
+
+## Use Cases
+
+### Small to Medium Operations
+
+Typical configuration:
+- **Minimum**: 100 kg
+- **Maximum**: 10,000 kg
+
+Ideal for facilities handling standard pallet loads and partial truckloads.
+
+### Heavy Industrial Operations
+
+Typical configuration:
+- **Minimum**: 1,000 kg
+- **Maximum**: 44,000 kg
+
+Suited for facilities receiving full truckloads and heavy materials.
+
+### Mixed Operations
+
+Typical configuration:
+- **Minimum**: 50 kg
+- **Maximum**: 25,000 kg
+
+Flexible range for diverse delivery types from small packages to full loads.
+
+## Related Configuration
+
+<CardGroup cols={2}>
+  <Card title="Truck Types" icon="truck" href="/config/truck-types">
+    Configure truck types with appropriate unloading times for different weight categories
+  </Card>
+  <Card title="Materials" icon="boxes-stacked" href="/features/materials">
+    Define material types that will be tracked within these weight ranges
+  </Card>
+</CardGroup>

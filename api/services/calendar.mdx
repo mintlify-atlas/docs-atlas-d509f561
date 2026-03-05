@@ -1,0 +1,655 @@
+---
+title: 'Calendar Service'
+description: 'FullCalendar integration for visualizing truck booking schedules'
+icon: 'calendar-days'
+---
+
+## Overview
+
+The calendar system integrates FullCalendar to provide a visual representation of truck bookings across different loading docks ("muelles"). It supports filtering by dock, business hours configuration, and role-based data visibility.
+
+**Location**: `src/app/pages/calendar-page/`
+
+---
+
+## CalendarPageService
+
+Backend service for retrieving calendar data.
+
+**Location**: `src/app/pages/calendar-page/calendar-page.service.ts`
+
+### Methods
+
+#### getAllBookings()
+
+Retrieves all bookings formatted for calendar display.
+
+<ResponseField name="return" type="Observable<any>">
+  Observable that emits an array of bookings with full details
+</ResponseField>
+
+```typescript
+getAllBookings(): Observable<any> {
+  return this.http.get(`${environment.apiBaseUrl}/reservas/calendar`);
+}
+```
+
+**Endpoint**: `GET /reservas/calendar`
+
+**Note**: This endpoint returns bookings with all related data (provider, materials, truck type, dock, etc.) necessary for calendar display.
+
+---
+
+#### getMuelles()
+
+Retrieves all loading docks with their schedules.
+
+<ResponseField name="return" type="Observable<any>">
+  Observable that emits an array of docks with their operating hours
+</ResponseField>
+
+```typescript
+getMuelles(): Observable<any>{
+  return this.http.get(`${environment.apiBaseUrl}/muelles`);
+}
+```
+
+**Endpoint**: `GET /muelles`
+
+---
+
+## CalendarPageComponent
+
+Main calendar component implementing FullCalendar with custom features.
+
+**Location**: `src/app/pages/calendar-page/calendar-page.component.ts`
+
+### Properties
+
+<ParamField path="events" type="EventInput[]">
+  Array of calendar events (bookings) to display
+</ParamField>
+
+<ParamField path="bookings" type="Booking[]">
+  Full booking data from backend
+</ParamField>
+
+<ParamField path="muelles" type="Muelle[]">
+  Available loading docks
+</ParamField>
+
+<ParamField path="selectedMuelles" type="number[]">
+  IDs of currently selected/visible docks
+</ParamField>
+
+<ParamField path="isLoading" type="boolean">
+  Loading state for async operations
+</ParamField>
+
+<ParamField path="tooltipVisible" type="boolean">
+  Controls tooltip visibility on event hover
+</ParamField>
+
+<ParamField path="tooltipData" type="any">
+  Data to display in the tooltip
+</ParamField>
+
+### Calendar Configuration
+
+#### calendarOptions
+
+FullCalendar configuration object:
+
+```typescript
+calendarOptions: CalendarOptions = {
+  initialView: 'timeGridWeek',
+  plugins: [dayGridPlugin, interactionPlugin, timeGridPlugin],
+  nowIndicator: true,
+  firstDay: 1,
+  weekends: true,
+  slotMinTime: '07:00:00',
+  slotMaxTime: '19:30:00',
+  scrollTime: '07:00:00',
+  businessHours: [],
+  slotLabelFormat: {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  },
+  events: [],
+  eventMouseEnter: (info) => { /* ... */ },
+  eventMouseLeave: () => { /* ... */ },
+};
+```
+
+#### Configuration Options
+
+<ParamField path="initialView" type="string" default="timeGridWeek">
+  Initial calendar view mode
+</ParamField>
+
+<ParamField path="plugins" type="Plugin[]">
+  FullCalendar plugins: `dayGridPlugin`, `interactionPlugin`, `timeGridPlugin`
+</ParamField>
+
+<ParamField path="nowIndicator" type="boolean" default={true}>
+  Shows current time indicator line
+</ParamField>
+
+<ParamField path="firstDay" type="number" default={1}>
+  First day of week (1 = Monday)
+</ParamField>
+
+<ParamField path="slotMinTime" type="string" default="07:00:00">
+  Earliest time slot to display
+</ParamField>
+
+<ParamField path="slotMaxTime" type="string" default="19:30:00">
+  Latest time slot to display
+</ParamField>
+
+<ParamField path="scrollTime" type="string" default="07:00:00">
+  Initial scroll position time
+</ParamField>
+
+<ParamField path="businessHours" type="BusinessHours[]">
+  Array of business hours configurations per dock
+</ParamField>
+
+<ParamField path="slotLabelFormat" type="object">
+  Time format configuration for axis labels
+</ParamField>
+
+---
+
+### Methods
+
+#### loadDefaultData()
+
+Initializes calendar by loading docks and bookings.
+
+```typescript
+loadDefaultData() {
+  this.getMuelles();
+  this.getBookings();
+}
+```
+
+---
+
+#### getMuelles()
+
+Loads all docks and sets them as selected by default.
+
+```typescript
+getMuelles() {
+  this._calendarPageService.getMuelles().subscribe({
+    next: (muelles: Muelle[]) => {
+      this.muelles = muelles;
+      this.selectedMuelles = this.muelles.map((m) => m.muelle_id);
+      this.updateBusinessHours();
+      this.filterEventsBySelectedMuelles();
+    },
+    error: (err) => {
+      console.error(err);
+    },
+  });
+}
+```
+
+---
+
+#### getBookings()
+
+Retrieves all bookings from the backend.
+
+```typescript
+getBookings() {
+  this.isLoading = true;
+  console.log('Check isExternalUser:', this.isExternalUser);
+  this._calendarPageService.getAllBookings().subscribe({
+    next: (response) => {
+      console.log('Datos raw del backend (Reservas):', response);
+      this.bookings = response;
+      this.filterEventsBySelectedMuelles();
+      this.isLoading = false;
+    },
+    error: (err) => {
+      console.error('Error obtenint bookings', err);
+      this.isLoading = false;
+    },
+  });
+}
+```
+
+---
+
+#### filterEventsBySelectedMuelles()
+
+Filters bookings to show only selected docks and formats them as calendar events.
+
+```typescript
+filterEventsBySelectedMuelles() {
+  if (!this.bookings.length || !this.selectedMuelles.length) {
+    this.events = [];
+  } else {
+    if (this.bookings === null) return;
+    this.events = this.bookings
+      .filter((b) => this.selectedMuelles.includes(b.muelle!.muelle_id))
+      .map((b) => {
+        const { proveedor, material1, material2, inicio, fin, muelle } = b;
+
+        let title = '';
+        if (this.isExternalUser) {
+          title = 'OCUPADO';
+        } else {
+          title = material2?.material_id
+            ? `${proveedor?.proveedor_id} - ${material1?.material_id} - ${material2?.material_id}`
+            : `${proveedor?.proveedor_id} - ${material1?.material_id}`;
+        }
+
+        // Pasamos toda la reserva en extendedProps por si se necesita
+        return {
+          title,
+          start: inicio,
+          end: fin,
+          backgroundColor: muelle?.color,
+          extendedProps: b
+        };
+      });
+  }
+  this.calendarOptions = {
+    ...this.calendarOptions,
+    events: this.events,
+  };
+}
+```
+
+**Role-Based Display**:
+- **Internal Users**: See full details (Provider ID - Material IDs)
+- **External Users**: See only "OCUPADO" (occupied) for privacy
+
+---
+
+#### toggleMuelleSelection()
+
+Toggles dock visibility in the calendar.
+
+<ParamField path="muelleId" type="number" required>
+  ID of the dock to toggle
+</ParamField>
+
+```typescript
+toggleMuelleSelection(muelleId: number) {
+  if (this.selectedMuelles.includes(muelleId)) {
+    this.selectedMuelles = this.selectedMuelles.filter(
+      (id) => id !== muelleId
+    );
+  } else {
+    this.selectedMuelles.push(muelleId);
+  }
+  this.filterEventsBySelectedMuelles();
+  this.updateBusinessHours();
+}
+```
+
+---
+
+#### isMuelleSelected()
+
+Checks if a dock is currently selected.
+
+<ParamField path="muelleId" type="number" required>
+  ID of the dock to check
+</ParamField>
+
+<ResponseField name="return" type="boolean">
+  `true` if dock is selected, `false` otherwise
+</ResponseField>
+
+```typescript
+isMuelleSelected(muelleId: number): boolean {
+  return this.selectedMuelles.includes(muelleId);
+}
+```
+
+---
+
+#### updateBusinessHours()
+
+Updates calendar business hours based on selected docks' schedules.
+
+```typescript
+updateBusinessHours() {
+  const businessHours = [1, 2, 3, 4, 5, 6, 7].map((numDia) => {
+    const { start, end } = this.getGlobalDayRange(numDia);
+    return {
+      daysOfWeek: [numDia],
+      startTime: start,
+      endTime: end,
+    };
+  });
+
+  const allRanges = businessHours.filter((bh) => bh.startTime && bh.endTime);
+  const slotMinTime = allRanges.reduce(
+    (min, bh) => (bh.startTime < min ? bh.startTime : min),
+    allRanges[0]?.startTime || '07:00:00'
+  );
+  const slotMaxTime = allRanges.reduce(
+    (max, bh) => (bh.endTime > max ? bh.endTime : max),
+    allRanges[0]?.endTime || '19:30:00'
+  );
+
+  this.calendarOptions = {
+    ...this.calendarOptions,
+    businessHours,
+    slotMinTime,
+    slotMaxTime,
+  };
+}
+```
+
+**Behavior**:
+- Calculates combined operating hours from all selected docks
+- Adjusts calendar view to show earliest start and latest end times
+- Highlights business hours visually
+
+---
+
+#### toggleWeekends()
+
+Toggles weekend visibility in calendar.
+
+```typescript
+toggleWeekends() {
+  this.calendarOptions.weekends = !this.calendarOptions.weekends;
+}
+```
+
+---
+
+### Event Handlers
+
+#### eventMouseEnter
+
+Shows tooltip when hovering over a booking event.
+
+```typescript
+eventMouseEnter: (info) => {
+  // Si es externo NO mostramos tooltip con detalles
+  if (this.isExternalUser) return;
+
+  this.tooltipVisible = true;
+
+  // 1. Cargamos los datos
+  const props = info.event.extendedProps;
+  this.tooltipData = {
+    title: info.event.title,
+    proveedor: props['proveedor']?.entidad?.nombre || 'N/A',
+    matricula: props['matricula'] || 'S/N',
+  };
+
+  // 2. Escuchamos el movimiento del ratón solo mientras estamos sobre el evento
+  const moveHandler = (e: MouseEvent) => {
+    this.tooltipPos = { x: e.clientX + 15, y: e.clientY + 15 };
+  };
+
+  // Guardamos la referencia para poder quitarla luego
+  info.el.addEventListener('mousemove', moveHandler);
+
+  // Al salir, limpiamos el evento de escucha
+  info.el.onmouseleave = () => {
+    this.tooltipVisible = false;
+    info.el.removeEventListener('mousemove', moveHandler);
+  };
+}
+```
+
+**Features**:
+- Only shows for internal users
+- Displays provider name and truck license plate
+- Follows mouse cursor
+- Auto-cleans up event listeners
+
+---
+
+#### eventMouseLeave
+
+Hides tooltip when mouse leaves event.
+
+```typescript
+eventMouseLeave: () => {
+  this.tooltipVisible = false;
+}
+```
+
+---
+
+## Data Models
+
+### CalendarReservation
+
+Simple calendar event model.
+
+```typescript
+export interface CalendarReservation {
+  id?: string;
+  title: string;
+  start: string;
+  end: string;
+  resourceId: string;
+}
+```
+
+---
+
+### Muelle (Loading Dock)
+
+Dock configuration with schedule.
+
+```typescript
+export interface Muelle {
+  muelle_id: number;
+  color: string;
+  descripcion: string;
+  nombre: string;
+
+  // Relacion
+  empresa: Carrier;
+  empresa_id: number;
+
+  horarios: HorarioMuelle[];
+
+  // Formato visual
+  abierto_festivosFormated?: string;
+  estadoFormated?: string;
+}
+```
+
+---
+
+### FullCalendar EventInput
+
+Calendar events are formatted as FullCalendar `EventInput` objects:
+
+```typescript
+interface CalendarEvent extends EventInput {
+  title: string;           // Event title (provider + materials or "OCUPADO")
+  start: string;           // ISO datetime string
+  end: string;             // ISO datetime string
+  backgroundColor: string; // Dock color
+  extendedProps: Booking;  // Full booking data for tooltip/detail view
+}
+```
+
+---
+
+## Usage Examples
+
+### Basic Calendar Implementation
+
+```typescript
+import { Component, OnInit } from '@angular/core';
+import { CalendarPageService } from './calendar-page.service';
+import { CalendarOptions } from '@fullcalendar/core';
+import dayGridPlugin from '@fullcalendar/daygrid';
+import timeGridPlugin from '@fullcalendar/timegrid';
+
+@Component({
+  selector: 'app-booking-calendar',
+  template: `
+    <full-calendar [options]="calendarOptions"></full-calendar>
+  `
+})
+export class BookingCalendarComponent implements OnInit {
+  calendarOptions: CalendarOptions = {
+    plugins: [dayGridPlugin, timeGridPlugin],
+    initialView: 'timeGridWeek',
+    events: []
+  };
+
+  constructor(private calendarService: CalendarPageService) {}
+
+  ngOnInit() {
+    this.loadCalendarData();
+  }
+
+  loadCalendarData() {
+    this.calendarService.getAllBookings().subscribe(bookings => {
+      this.calendarOptions.events = this.formatBookingsAsEvents(bookings);
+    });
+  }
+
+  formatBookingsAsEvents(bookings: any[]) {
+    return bookings.map(b => ({
+      title: `${b.proveedor.nombre} - ${b.material1.nombre}`,
+      start: b.inicio,
+      end: b.fin,
+      backgroundColor: b.muelle.color
+    }));
+  }
+}
+```
+
+---
+
+### Filtering by Dock
+
+```typescript
+export class CalendarWithFiltersComponent {
+  selectedDocks: number[] = [];
+  allBookings: Booking[] = [];
+
+  filterByDocks(dockIds: number[]) {
+    this.selectedDocks = dockIds;
+    const filteredBookings = this.allBookings.filter(b => 
+      this.selectedDocks.includes(b.muelle_id)
+    );
+    this.updateCalendarEvents(filteredBookings);
+  }
+
+  updateCalendarEvents(bookings: Booking[]) {
+    this.calendarOptions = {
+      ...this.calendarOptions,
+      events: this.formatBookingsAsEvents(bookings)
+    };
+  }
+}
+```
+
+---
+
+### Role-Based Event Display
+
+```typescript
+export class SecureCalendarComponent {
+  get isExternalUser(): boolean {
+    return this.loginService.currentUser?.instance === 'entidad';
+  }
+
+  formatEventTitle(booking: Booking): string {
+    if (this.isExternalUser) {
+      // External users only see "OCUPADO"
+      return 'OCUPADO';
+    } else {
+      // Internal users see full details
+      const materials = booking.material2
+        ? `${booking.material1.material_id} - ${booking.material2.material_id}`
+        : booking.material1.material_id;
+      return `${booking.proveedor.proveedor_id} - ${materials}`;
+    }
+  }
+}
+```
+
+---
+
+### Dynamic Business Hours
+
+```typescript
+setupBusinessHours(docks: Muelle[]) {
+  const businessHours = docks.flatMap(dock => 
+    dock.horarios.map(horario => ({
+      daysOfWeek: [Number(horario.dia_semana)],
+      startTime: horario.inicio,
+      endTime: horario.fin
+    }))
+  );
+
+  this.calendarOptions = {
+    ...this.calendarOptions,
+    businessHours
+  };
+}
+```
+
+---
+
+## FullCalendar Integration
+
+### Required Packages
+
+```bash
+npm install @fullcalendar/angular @fullcalendar/core @fullcalendar/daygrid @fullcalendar/interaction @fullcalendar/timegrid
+```
+
+### Module Import
+
+```typescript
+import { FullCalendarModule } from '@fullcalendar/angular';
+
+@Component({
+  standalone: true,
+  imports: [CommonModule, FullCalendarModule]
+})
+export class CalendarPageComponent {}
+```
+
+### Available Views
+
+- `dayGridMonth`: Month view with day grid
+- `timeGridWeek`: Week view with time slots
+- `timeGridDay`: Single day view with time slots
+- `listWeek`: List view of week events
+
+---
+
+## Calendar Features
+
+### Current Time Indicator
+Shows a red line at the current time with `nowIndicator: true`
+
+### Responsive Time Range
+Automatically adjusts visible hours based on dock schedules
+
+### Color-Coded Events
+Each dock has a unique color for visual distinction
+
+### Interactive Tooltips
+Hover over events to see additional details (internal users only)
+
+### Weekend Toggle
+Optionally hide weekends from calendar view
+
+### Multi-Dock Filtering
+Select which docks to display on the calendar

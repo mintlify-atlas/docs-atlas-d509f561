@@ -1,0 +1,368 @@
+---
+title: 'Carrier Management'
+description: 'Manage carriers (transportistas) and truck assignments in Reserva Camions'
+icon: 'truck'
+---
+
+## Overview
+
+Carriers (transportistas) are transportation companies that deliver goods to your facilities. The carrier management system allows you to configure carrier details, manage their access permissions, and track their delivery operations.
+
+## Carrier Model
+
+Carriers are defined by the `Carrier` interface:
+
+```typescript
+export interface Carrier {
+  transportista_id?: number
+  puede_gestionar: boolean,
+  entidad: Entidad
+}
+```
+
+<Info>
+Carriers, like providers, are built on the `Entidad` (entity) model, which contains core company information including name, NIF, contact details, and language preferences.
+</Info>
+
+The underlying entity structure:
+
+```typescript
+export interface Entidad {
+  entidad_id?: number,
+  nombre: string,
+  nif: string,
+  abreviatura?: string,
+  pin: string,
+  nombre_contacto?: string,
+  email: string,
+  telefono1: string,
+  telefono2?: string,
+  alerta: boolean,
+  idioma: 'es' | 'en' | 'fr' | 'ca',
+}
+```
+
+## Carrier Routes
+
+| Route | Purpose |
+|-------|--------|
+| `/transportista` | List all carriers |
+| `/transportista/add` | Create a new carrier |
+| `/transportista/edit` | Edit an existing carrier |
+
+## Carrier Features
+
+<CardGroup cols={2}>
+  <Card title="Self-Management" icon="user-gear">
+    Control whether carriers can manage their own bookings with `puede_gestionar`
+  </Card>
+  
+  <Card title="Entity Information" icon="building">
+    Full company details including NIF, contacts, and communication preferences
+  </Card>
+  
+  <Card title="PIN Access" icon="key">
+    Secure PIN-based access for carrier portals or external systems
+  </Card>
+  
+  <Card title="Alert System" icon="bell">
+    Enable/disable alert notifications for delivery updates
+  </Card>
+</CardGroup>
+
+## Viewing Carriers
+
+The carrier list displays key information:
+
+```typescript
+columns = [
+  { key: 'entidad.nombre', label: 'Nombre' },
+  { key: 'entidad.nif', label: 'NIF' },
+  { key: 'entidad.email', label: 'Correo' },
+  { key: 'entidad.telefono1', label: 'Telf. 1' },
+];
+```
+
+Carriers are loaded from the API:
+
+```typescript
+this._carrierPageService.getTransportistas().subscribe({
+  next: (Carriers) => {
+    this.Carriers = Carriers;
+    this.isLoading = false;
+  },
+  error: (err) => {
+    console.error(err);
+  }
+});
+```
+
+## Creating a New Carrier
+
+<Steps>
+  <Step title="Navigate to Add Carrier">
+    Go to `/transportista/add` to access the carrier creation form
+  </Step>
+  
+  <Step title="Enter Company Details">
+    Provide the carrier's company name, NIF (tax ID), and optional abbreviation
+  </Step>
+  
+  <Step title="Add Contact Information">
+    Fill in contact name, email, and at least one phone number
+  </Step>
+  
+  <Step title="Set Management Permissions">
+    Enable `puede_gestionar` if the carrier should be able to manage their own bookings
+  </Step>
+  
+  <Step title="Configure PIN">
+    Assign a secure PIN for the carrier's system access
+  </Step>
+  
+  <Step title="Select Language">
+    Choose the carrier's preferred language (es, en, fr, or ca)
+  </Step>
+  
+  <Step title="Enable Alerts">
+    Decide whether to enable alert notifications for this carrier
+  </Step>
+  
+  <Step title="Submit">
+    Save the carrier configuration
+  </Step>
+</Steps>
+
+## Self-Management Permission
+
+The `puede_gestionar` field is a critical setting:
+
+```typescript
+const carrier: Carrier = {
+  entidad: entidad,
+  puede_gestionar: data?.puede_gestionar === 1, // convertir a boolean
+}
+```
+
+<Info>
+**Self-Management Enabled (`puede_gestionar: true`)**: 
+Carriers can log in and create, modify, or cancel their own delivery bookings without administrator intervention.
+</Info>
+
+<Warning>
+**Self-Management Disabled (`puede_gestionar: false`)**: 
+Carriers cannot manage their bookings. All scheduling must be done by internal staff or administrators.
+</Warning>
+
+## Data Validation
+
+The system validates carrier information before saving:
+
+```typescript
+checkData(Carrier: Carrier): Boolean {
+  if (!regex.emailRegex.test(Carrier.entidad.email)) {
+    this.toastr.error('El correo electrónico no es válido', 'Error');
+    return false;
+  }
+  if (regex.phoneRegex.test(Carrier.entidad.telefono1)) {
+    this.toastr.error('El número de teléfono 1 no es válido', 'Error');
+    return false;
+  };
+  if (regex.phoneRegex.test(Carrier.entidad.telefono2 || '')) {
+    this.toastr.error('El número de teléfono 2 no es válido', 'Error');
+    return false;
+  };
+  return true;
+}
+```
+
+### Validation Rules
+
+- **Email**: Must be a valid email format
+- **Phone 1**: Required, must match phone number pattern
+- **Phone 2**: Optional, but must be valid if provided
+- **NIF**: Must be unique across all carriers
+
+## Editing Carriers
+
+To edit an existing carrier:
+
+```typescript
+onEdit(Carrier: Carrier) {
+  this.router.navigate(['transportista/edit'], {
+    state: {
+      carrier: { ...Carrier },
+      method: 'update'
+    }
+  });
+}
+```
+
+The form prepopulates with current data, flattening the nested entity structure:
+
+```typescript
+const { entidad, ...rest } = state.carrier;
+this.initialCarrierData = { ...entidad, ...rest };
+```
+
+## Deleting Carriers
+
+```typescript
+onDelete(Carrier: Carrier) {
+  this._carrierPageService.deleteCarrier(Carrier).subscribe({
+    next: () => {
+      this.loadDefaultData();
+      this.toastr.success('Carrier eliminado correctamente', 'Éxito');
+    },
+    error: (err) => {
+      if (err.error.id === 1) {
+        this.toastr.error(err.error.message, 'Error');
+      } else  {
+        console.error('Error getting providers ', err);
+      }
+    }
+  });
+}
+```
+
+<Warning>
+Carriers with active bookings or assigned docks cannot be deleted. Resolve these dependencies first before attempting deletion.
+</Warning>
+
+## Error Handling
+
+The system provides specific error messages for common issues:
+
+```typescript
+error: (err) => {
+  if (err.error.message.includes('email')) {
+    this.toastr.error('El correo electrónico ya está en uso', 'Error');
+  } else if (err.error.message.includes('tel')) {
+    this.toastr.error('El número de teléfono ya está en uso', 'Error');
+  } else if (err.error.message.includes('n i f')) {
+    this.toastr.error('El NIF ya esta en uso', 'Error');
+  }
+}
+```
+
+## Truck Types and Assignments
+
+Carriers operate different types of trucks, defined by the `TipoCamion` model:
+
+```typescript
+export interface TipoCamion {
+  tipo_camion_id: number,
+  nombre: string,
+  descripcion: string,
+  tiempo_descarga_1: number,
+  bloqueo_muelles: boolean,
+  bloqueo_muellesFormated?: string
+}
+```
+
+### Truck Type Properties
+
+- **nombre**: Truck type name (e.g., "Articulated", "Rigid", "Trailer")
+- **descripcion**: Detailed description of the truck type
+- **tiempo_descarga_1**: Unloading time in minutes
+- **bloqueo_muelles**: Whether this truck type blocks multiple docks during unloading
+
+<Info>
+Truck types help optimize dock scheduling. Larger trucks may require more unloading time or block adjacent docks, which the system accounts for when creating bookings.
+</Info>
+
+## Dock Relationships
+
+Carriers are associated with docks (muelles) through the `Muelle` model:
+
+```typescript
+export interface Muelle {
+  muelle_id: number,
+  color: string,
+  descripcion: string,
+  nombre: string,
+  empresa: Carrier,
+  empresa_id: number,
+  horarios: HorarioMuelle[],
+}
+```
+
+<Info>
+Each dock can be associated with a specific carrier company. This relationship helps in:
+- Assigning dedicated docks to preferred carriers
+- Tracking which company uses which loading bay
+- Managing dock access permissions
+</Info>
+
+## Practical Example: Creating a New Carrier
+
+Here's a complete example of creating a carrier for a logistics company:
+
+```typescript
+// Entity data
+const entidad: Entidad = {
+  nombre: "TransLog Express S.A.",
+  abreviatura: "TLE",
+  nif: "B12345678",
+  pin: "8642",
+  nombre_contacto: "Carlos Fernández",
+  email: "info@translog.com",
+  telefono1: "912345678",
+  telefono2: "912345679",
+  alerta: true,
+  idioma: "es"
+}
+
+// Carrier with self-management enabled
+const carrier: Carrier = {
+  entidad: entidad,
+  puede_gestionar: true  // Allow self-service booking
+}
+```
+
+## Best Practices
+
+<CardGroup cols={2}>
+  <Card title="Unique Identifiers" icon="fingerprint">
+    Ensure NIF and email are unique across all carriers to prevent conflicts
+  </Card>
+  
+  <Card title="Management Permissions" icon="shield-check">
+    Only enable `puede_gestionar` for trusted carriers with trained staff
+  </Card>
+  
+  <Card title="Contact Information" icon="address-card">
+    Keep phone numbers and emails current for reliable communication
+  </Card>
+  
+  <Card title="PIN Security" icon="lock">
+    Use strong PINs and change them periodically for security
+  </Card>
+</CardGroup>
+
+## Multi-language Support
+
+Carriers can set their preferred language for all system communications:
+
+- **es**: Spanish (Español)
+- **en**: English
+- **fr**: French (Français)
+- **ca**: Catalan (Català)
+
+This setting affects:
+- Email notifications
+- User interface language (if self-management is enabled)
+- Generated reports and documentation
+
+## Alert Notifications
+
+The `alerta` field controls whether carriers receive automatic notifications:
+
+- **Booking confirmations**
+- **Schedule changes**
+- **Dock availability updates**
+- **System alerts**
+
+<Info>
+Even with alerts disabled, carriers can still access booking information through the system interface if they have self-management permissions.
+</Info>

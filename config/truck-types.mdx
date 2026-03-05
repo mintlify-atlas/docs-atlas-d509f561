@@ -1,0 +1,220 @@
+---
+title: 'Truck Types'
+description: 'Configure and manage truck type definitions for your booking system'
+icon: 'truck'
+---
+
+## Overview
+
+Truck types are essential configuration entities that define the characteristics and constraints of different vehicle types in the Reserva Camions system. Each truck type includes unloading time specifications and dock blocking behavior that affect booking scheduling.
+
+## Truck Type Model
+
+The truck type configuration is defined by the `TipoCamion` interface:
+
+```typescript
+export interface TipoCamion {
+  tipo_camion_id: number,
+  nombre: string,
+  descripcion: string,
+  tiempo_descarga_1: number,
+  bloqueo_muelles: boolean,
+  
+  bloqueo_muellesFormated?: string
+}
+```
+
+<ParamField path="tipo_camion_id" type="number" required>
+  Unique identifier for the truck type
+</ParamField>
+
+<ParamField path="nombre" type="string" required>
+  Name of the truck type (e.g., "Rigid Truck", "Articulated Truck")
+</ParamField>
+
+<ParamField path="descripcion" type="string" required>
+  Detailed description of the truck type and its characteristics
+</ParamField>
+
+<ParamField path="tiempo_descarga_1" type="number" required>
+  Unloading time in minutes - used for scheduling calculations
+</ParamField>
+
+<ParamField path="bloqueo_muelles" type="boolean" required>
+  Whether this truck type blocks multiple docks during unloading
+</ParamField>
+
+## Managing Truck Types
+
+### Viewing Truck Types
+
+Access the truck types list at `/trucks/type`. The list displays:
+
+- Truck type name
+- Description
+- Unloading time
+- Dock blocking status (Yes/No)
+
+```typescript
+columns = [
+  { key: 'nombre', label: 'Nombre Tipo Camión' },
+  { key: 'descripcion', label: 'Descripción' },
+  { key: 'tiempo_descarga_1', label: 'Tiempo Descarga' },
+  { key: 'bloqueo_muellesFormated', label: 'Bloqueo Muelles' },
+];
+```
+
+### Creating a Truck Type
+
+<Steps>
+  <Step title="Navigate to Add Page">
+    Go to `/trucks/type/add` or click the "Add" button on the truck types list
+  </Step>
+  
+  <Step title="Fill Required Fields">
+    Enter the truck type details:
+    - **Name**: Descriptive name for the truck type
+    - **Description**: Additional information about the truck type
+    - **Unloading Time**: Duration in minutes
+    - **Dock Blocking**: Select whether this type blocks multiple docks
+  </Step>
+  
+  <Step title="Submit the Form">
+    Click submit to create the new truck type. The system validates all required fields.
+    
+    ```typescript
+    if (this.method === 'post') {
+      // Ensure dock blocking has a value
+      if (truck.bloqueo_muelles.toString() === "") {
+        truck.bloqueo_muelles = false;
+      }
+      request = this._truckTypeAddUpadateService.addTruckType(truck);
+    }
+    ```
+  </Step>
+  
+  <Step title="Confirmation">
+    Upon success, you'll receive a confirmation message and be redirected to `/trucks/type`
+  </Step>
+</Steps>
+
+### Editing a Truck Type
+
+<Steps>
+  <Step title="Select Truck Type">
+    Click the edit action on any truck type in the list at `/trucks/type`
+  </Step>
+  
+  <Step title="Navigate to Edit Page">
+    You'll be redirected to `/trucks/type/edit` with the truck data preloaded
+    
+    ```typescript
+    onEdit(truck: TipoCamion) {
+      this.router.navigate(['trucks/type/edit'], {
+        state: {
+          truck: { ...truck },
+          method: 'update'
+        }
+      });
+    }
+    ```
+  </Step>
+  
+  <Step title="Modify Fields">
+    Update any fields as needed while maintaining required field validation
+  </Step>
+  
+  <Step title="Save Changes">
+    Submit the form to update the truck type configuration
+  </Step>
+</Steps>
+
+### Deleting a Truck Type
+
+<Warning>
+  Deleting a truck type is permanent and cannot be undone. Ensure the truck type is not referenced in any active bookings or restrictions.
+</Warning>
+
+The deletion process includes a confirmation modal:
+
+```typescript
+const modalInformation: ConfirmData = {
+  title: 'Eliminación de Reserva',
+  message: `¿Está seguro de que desea eliminar el tipo camión <strong>${truck.nombre}</strong> una vez hecho no se podrà recuperar?`
+};
+```
+
+## Integration with Bookings
+
+Truck types are referenced in bookings through the `TIPO_CAMION` field:
+
+```json
+"BOOKING_PAGE": {
+  "TIPO_CAMION": "Truck type 1"
+}
+```
+
+### Scheduling Impact
+
+The `tiempo_descarga_1` field directly affects:
+
+- **Booking duration**: How long a dock is reserved
+- **Time slot availability**: Prevents overlapping bookings
+- **Capacity planning**: Multiple bookings can be scheduled based on available docks
+
+### Dock Blocking Behavior
+
+When `bloqueo_muelles` is `true`:
+
+- The truck type may occupy multiple docks simultaneously
+- Adjacent docks may be unavailable during the booking period
+- Calendar view reflects blocked dock availability
+
+## Integration with Restrictions
+
+Truck types can be used to create booking restrictions:
+
+```json
+"RESTRICTION_PAGE": {
+  "TIPO_CAMION": "Truck type"
+}
+```
+
+Restrictions allow you to:
+- Limit certain truck types to specific docks
+- Block truck types on particular days
+- Enforce supplier-specific truck type rules
+
+## Best Practices
+
+<Info>
+  **Unloading Time Accuracy**: Set realistic unloading times based on historical data to optimize scheduling efficiency
+</Info>
+
+<Info>
+  **Naming Convention**: Use clear, descriptive names that help users quickly identify the appropriate truck type
+</Info>
+
+<Info>
+  **Dock Blocking**: Only enable dock blocking for truck types that genuinely require multiple docks to avoid unnecessary capacity limitations
+</Info>
+
+## API Routes
+
+Truck type management uses these routes:
+
+- **List**: `GET /trucks/type` - View all truck types
+- **Add**: `POST /trucks/type/add` - Create new truck type
+- **Edit**: `PUT /trucks/type/edit` - Update existing truck type
+- **Delete**: `DELETE /trucks/type/:id` - Remove truck type
+
+## Related Configuration
+
+<CardGroup cols={2}>
+  <Card title="Restrictions" icon="ban" href="/admin/restrictions">
+    Configure truck type restrictions for specific docks or days
+  </Card>
+  <Card title="Status Management" icon="list-check" href="/config/status">
+    Define booking statuses that track truck arrivals and departures
+  </Card>
+</CardGroup>

@@ -1,0 +1,440 @@
+---
+title: 'Authentication Service'
+description: 'Authentication services, guards, and interceptors for secure API access'
+icon: 'shield-halved'
+---
+
+## Overview
+
+The authentication system in Reserva Camions provides comprehensive security through multiple services working together:
+
+- **LoginService**: Main authentication service with session management
+- **AuthService**: Legacy authentication service (cookie-based)
+- **AuthGuard**: Route protection guard
+- **AuthInterceptor**: HTTP interceptor for CSRF token handling
+
+## LoginService
+
+The primary authentication service that manages user sessions and authentication state using Laravel Sanctum.
+
+**Location**: `src/app/features/auth/login/login.service.ts`
+
+### Properties
+
+<ParamField path="authState$" type="Observable<LoggedUser | null>">
+  Observable stream of the current authentication state. Emits the logged-in user or `null` when logged out.
+</ParamField>
+
+<ParamField path="currentUser" type="LoggedUser | null" getter>
+  Synchronous getter for the current authenticated user. Returns `null` if no user is logged in.
+</ParamField>
+
+### Methods
+
+#### login()
+
+Authenticates a user with their credentials and establishes a session.
+
+<ParamField path="login" type="string" required>
+  User login identifier (username or email)
+</ParamField>
+
+<ParamField path="password" type="string" required>
+  User password
+</ParamField>
+
+<ResponseField name="return" type="Observable<LoggedUser>">
+  Observable that emits the logged-in user object on successful authentication
+</ResponseField>
+
+```typescript
+login(login: string, password: string): Observable<LoggedUser> {
+  return this.http.get(`${environment.apiBaseUrl}/sanctum/csrf-cookie`, { withCredentials: true }).pipe(
+    switchMap(() =>
+      this.http.post<LoggedUser>(`${environment.apiBaseUrl}/login`,
+        { login, password },
+        { withCredentials: true }
+      )
+    ),
+    tap(user => this._authState.next(user))
+  );
+}
+```
+
+**Endpoint**: `POST /login`
+
+**Process**:
+<Steps>
+  <Step title="Fetch CSRF Cookie">
+    Requests CSRF cookie from `/sanctum/csrf-cookie`
+  </Step>
+  <Step title="Submit Credentials">
+    Sends login credentials to `/login` endpoint
+  </Step>
+  <Step title="Update State">
+    Updates internal authentication state with user data
+  </Step>
+</Steps>
+
+#### logout()
+
+Logs out the current user and clears the session.
+
+<ResponseField name="return" type="Observable<any>">
+  Observable that completes when logout is successful
+</ResponseField>
+
+```typescript
+logout(): Observable<any> {
+  return this.http.post(`${environment.apiBaseUrl}/logout`, {}, { withCredentials: true })
+    .pipe(tap(() => this._authState.next(null)));
+}
+```
+
+**Endpoint**: `POST /logout`
+
+#### checkAuth()
+
+Verifies if the current session is still valid and retrieves user data.
+
+<ResponseField name="return" type="Observable<LoggedUser | null>">
+  Observable that emits the current user if authenticated, or `null` if not authenticated
+</ResponseField>
+
+```typescript
+checkAuth(): Observable<LoggedUser | null> {
+  return this.http.get<LoggedUser>(`${environment.apiBaseUrl}/authenticated`, { withCredentials: true })
+    .pipe(
+      tap(user => this._authState.next(user)),
+      catchError(() => {
+        this._authState.next(null);
+        return of(null);
+      })
+    );
+}
+```
+
+**Endpoint**: `GET /authenticated`
+
+### Usage Example
+
+```typescript
+import { LoginService } from './features/auth/login/login.service';
+
+export class LoginComponent {
+  constructor(private loginService: LoginService) {}
+
+  async onLogin(username: string, password: string) {
+    this.loginService.login(username, password).subscribe({
+      next: (user) => {
+        console.log('Logged in as:', user);
+        // Navigate to dashboard
+      },
+      error: (err) => {
+        console.error('Login failed:', err);
+      }
+    });
+  }
+
+  checkAuthStatus() {
+    this.loginService.authState$.subscribe(user => {
+      if (user) {
+        console.log('User is authenticated:', user);
+      } else {
+        console.log('User is not authenticated');
+      }
+    });
+  }
+}
+```
+
+---
+
+## AuthService (Legacy)
+
+Legacy authentication service using cookie-based authentication.
+
+**Location**: `src/app/core/services/_auth.service.ts`
+
+### Methods
+
+#### login()
+
+```typescript
+login(credentials: {email: string, password: string}): Observable<any> {
+  return this.http.post<{token: string}>('/api/login', credentials,{
+    withCredentials: true
+  }).pipe(
+    tap(()=>this.loggedIn.next(true))
+  );
+}
+```
+
+#### logout()
+
+```typescript
+logout() {
+  return this.http.post('/api/logout', {}, { withCredentials: true })
+  .pipe(tap(() => this.loggedIn.next(false)));
+}
+```
+
+#### isLoggedIn()
+
+```typescript
+isLoggedIn() {
+  return this.loggedIn.asObservable();
+}
+```
+
+#### checkAuthenticated()
+
+```typescript
+checkAuthenticated() {
+  return this.http.get('/api/authenticated', {
+    withCredentials: true
+  }).pipe(
+    tap((res: any) => {
+      this.loggedIn.next(res.logged);
+    })
+  );
+}
+```
+
+---
+
+## AuthGuard
+
+Route guard that protects routes from unauthenticated access.
+
+**Location**: `src/app/core/guards/auth.guard.ts`
+
+### Implementation
+
+```typescript
+export const authGuard: CanActivateFn = async () => {
+  const loginService = inject(LoginService);
+  const router = inject(Router);
+
+  // 1️⃣ Si ya tenemos usuario en memoria
+  if (loginService.currentUser) return true;
+
+  // 2️⃣ Si no, consultar backend
+  try {
+    const res = await loginService.checkAuth().toPromise();
+
+    // Revisar la respuesta del backend
+    if (res?.logged && res?.user) {
+      return true;
+    }
+
+    // No autenticado → redirigir al login
+    router.navigate(['/login']);
+    return false;
+
+  } catch (error) {
+    // Error de red o backend → bloquear navegación
+    router.navigate(['/login']);
+    return false;
+  }
+};
+```
+
+### Guard Flow
+
+<Steps>
+  <Step title="Check Memory">
+    First checks if user is already loaded in memory via `loginService.currentUser`
+  </Step>
+  <Step title="Verify with Backend">
+    If not in memory, calls `checkAuth()` to verify session with backend
+  </Step>
+  <Step title="Allow or Redirect">
+    - **Authenticated**: Returns `true`, allows navigation
+    - **Not Authenticated**: Redirects to `/login`, blocks navigation
+  </Step>
+  <Step title="Error Handling">
+    On network or backend errors, redirects to login for security
+  </Step>
+</Steps>
+
+### Usage in Routes
+
+```typescript
+import { authGuard } from './core/guards/auth.guard';
+
+const routes: Routes = [
+  {
+    path: 'dashboard',
+    component: DashboardComponent,
+    canActivate: [authGuard]
+  },
+  {
+    path: 'bookings',
+    component: BookingsComponent,
+    canActivate: [authGuard]
+  }
+];
+```
+
+---
+
+## AuthInterceptor
+
+HTTP interceptor that automatically attaches CSRF tokens to outgoing requests.
+
+**Location**: `src/app/features/auth/authInterceptor.ts`
+
+### Implementation
+
+```typescript
+@Injectable()
+export class AuthInterceptor implements HttpInterceptor {
+  getCSRFToken(): string | null {
+    const match = document.cookie.match(/XSRF-TOKEN=([^;]+)/);
+    if (match && match[1]) {
+      try {
+        return decodeURIComponent(match[1]);
+      } catch {
+        return match[1];
+      }
+    }
+    return null;
+  }
+
+  intercept(req: HttpRequest<any>, next: HttpHandler): Observable<HttpEvent<any>> {
+    const token = this.getCSRFToken();
+
+    if (token) {
+      const cloned = req.clone({
+        withCredentials: true,
+        setHeaders: {
+          'X-XSRF-TOKEN': token
+        }
+      });
+      return next.handle(cloned);
+    }
+
+    // Si no hay token, igualmente se puede enviar la request
+    return next.handle(req.clone({ withCredentials: true }));
+  }
+}
+```
+
+### Methods
+
+#### getCSRFToken()
+
+Extracts the CSRF token from browser cookies.
+
+<ResponseField name="return" type="string | null">
+  The decoded CSRF token if found, otherwise `null`
+</ResponseField>
+
+#### intercept()
+
+Intercepts all HTTP requests and attaches CSRF protection.
+
+<ParamField path="req" type="HttpRequest<any>" required>
+  The outgoing HTTP request
+</ParamField>
+
+<ParamField path="next" type="HttpHandler" required>
+  The next interceptor in the chain
+</ParamField>
+
+<ResponseField name="return" type="Observable<HttpEvent<any>>">
+  Observable of the HTTP event
+</ResponseField>
+
+### Interceptor Behavior
+
+- **Token Found**: Clones request with `X-XSRF-TOKEN` header and `withCredentials: true`
+- **No Token**: Still sets `withCredentials: true` for cookie handling
+- **Automatic**: Works transparently for all HTTP requests
+
+### Configuration
+
+```typescript
+import { HTTP_INTERCEPTORS } from '@angular/common/http';
+import { AuthInterceptor } from './features/auth/authInterceptor';
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    {
+      provide: HTTP_INTERCEPTORS,
+      useClass: AuthInterceptor,
+      multi: true
+    }
+  ]
+};
+```
+
+---
+
+## Authentication Workflow
+
+Complete authentication flow from login to protected route access:
+
+<Steps>
+  <Step title="User Login">
+    User submits credentials via `LoginService.login()`
+  </Step>
+  <Step title="CSRF Cookie">
+    Service fetches CSRF cookie from Laravel Sanctum
+  </Step>
+  <Step title="Credential Validation">
+    Backend validates credentials and creates session
+  </Step>
+  <Step title="State Update">
+    `LoginService` updates `authState$` with user data
+  </Step>
+  <Step title="Route Navigation">
+    User navigates to protected route
+  </Step>
+  <Step title="Guard Check">
+    `authGuard` verifies authentication status
+  </Step>
+  <Step title="API Requests">
+    `AuthInterceptor` automatically adds CSRF token to all requests
+  </Step>
+  <Step title="Session Maintenance">
+    Backend maintains session via HTTP-only cookies
+  </Step>
+</Steps>
+
+---
+
+## Data Models
+
+### LoggedUser Type
+
+```typescript
+export type LoggedUser = LoggedProfile | LoggedEntidad;
+
+export interface LoggedProfile {
+  instance: 'usuario';
+  user: Profile;
+  logged: boolean;
+}
+
+export interface LoggedEntidad {
+  instance: 'entidad';
+  user: Entidad;
+  logged: boolean;
+  proveedor?: Provider | null;
+  transportista?: Carrier | null;
+}
+```
+
+### User Type Detection
+
+```typescript
+if (this.loginService.currentUser?.instance === 'usuario') {
+  // Internal user (admin/staff)
+  const profile = this.loginService.currentUser.user;
+} else if (this.loginService.currentUser?.instance === 'entidad') {
+  // External user (provider/carrier)
+  const entidad = this.loginService.currentUser.user;
+}
+```

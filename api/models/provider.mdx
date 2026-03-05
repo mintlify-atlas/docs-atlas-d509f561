@@ -1,0 +1,259 @@
+---
+title: 'Provider'
+description: 'The Proveedor (Provider) model represents suppliers and their associated entities including carriers and companies'
+---
+
+## Overview
+
+The `Provider` (Proveedor) model represents a supplier in the Reserva Camions system. Providers are built on top of the `Entidad` (Entity) base model and include additional supplier-specific information like SAP codes and notification emails. The provider ecosystem also includes related models for carriers and companies.
+
+## Provider Interface
+
+```typescript
+export interface Provider {
+  proveedor_id?: number,
+  tipo_proveedor?: TipoProveedor, //Se usa para cuando se obtienen los datos de la API
+  tipo_proveedor_id: number, //Esto para hacer el PUT/POST
+  entidad: Entidad;
+  email_notificaciones: string,
+  codigo_sap: string,
+}
+```
+
+## Properties
+
+<ResponseField name="proveedor_id" type="number">
+  Unique identifier for the provider
+</ResponseField>
+
+<ResponseField name="tipo_proveedor" type="TipoProveedor">
+  The provider type object, populated when retrieving data from the API
+</ResponseField>
+
+<ResponseField name="tipo_proveedor_id" type="number" required>
+  ID of the provider type, used for PUT/POST operations
+</ResponseField>
+
+<ResponseField name="entidad" type="Entidad" required>
+  The base entity information for this provider
+</ResponseField>
+
+<ResponseField name="email_notificaciones" type="string" required>
+  Email address for sending booking notifications
+</ResponseField>
+
+<ResponseField name="codigo_sap" type="string" required>
+  SAP system code for the provider
+</ResponseField>
+
+## TipoProveedor Interface
+
+Defines the type or category of provider.
+
+```typescript
+export interface TipoProveedor {
+  tipo_proveedor_id: number,
+  nombre: string,
+}
+```
+
+<ResponseField name="tipo_proveedor_id" type="number" required>
+  Unique identifier for the provider type
+</ResponseField>
+
+<ResponseField name="nombre" type="string" required>
+  Name of the provider type (e.g., "Priority Supplier", "Standard Supplier")
+</ResponseField>
+
+## Carrier Interface
+
+The `Carrier` (Transportista) model represents a transport company that handles deliveries.
+
+```typescript
+export interface Carrier {
+  transportista_id?: number
+  puede_gestionar: boolean,
+  entidad: Entidad
+}
+```
+
+<Expandable title="Carrier Properties">
+  <ResponseField name="transportista_id" type="number">
+    Unique identifier for the carrier
+  </ResponseField>
+
+  <ResponseField name="puede_gestionar" type="boolean" required>
+    Whether this carrier has management permissions in the system
+  </ResponseField>
+
+  <ResponseField name="entidad" type="Entidad" required>
+    The base entity information for this carrier
+  </ResponseField>
+</Expandable>
+
+## Company Interface
+
+The `Company` (Empresa LF&CS) model represents a company within the LF&CS organization.
+
+```typescript
+export interface Company {
+  empresa_lfycs_id?: number,
+  nombre: string,
+  descripcion?: string,
+
+  // Relaciones
+  muelles?: Muelle[],
+  reservas?: Booking[]
+
+  // Texto Formateado
+  estadoFormated?: string
+  conjuntoMuelles?: String
+}
+```
+
+<Expandable title="Company Properties">
+  <ResponseField name="empresa_lfycs_id" type="number">
+    Unique identifier for the company
+  </ResponseField>
+
+  <ResponseField name="nombre" type="string" required>
+    Name of the company
+  </ResponseField>
+
+  <ResponseField name="descripcion" type="string">
+    Optional description of the company
+  </ResponseField>
+
+  <ResponseField name="muelles" type="Muelle[]">
+    Array of docks managed by this company
+  </ResponseField>
+
+  <ResponseField name="reservas" type="Booking[]">
+    Array of bookings associated with this company
+  </ResponseField>
+
+  <ResponseField name="estadoFormated" type="string">
+    Formatted status string for display purposes
+  </ResponseField>
+
+  <ResponseField name="conjuntoMuelles" type="String">
+    Formatted string of dock names for display purposes
+  </ResponseField>
+</Expandable>
+
+## Entidad Interface
+
+The `Entidad` (Entity) interface is the base model for providers, carriers, and other entities in the system.
+
+```typescript
+export interface Entidad {
+    entidad_id?: number,
+    nombre: string,
+    nif: string,
+    abreviatura?: string,
+    pin: string,
+    nombre_contacto?: string,
+    email: string,
+    telefono1: string,
+    telefono2?: string,
+    alerta: boolean,
+    idioma: `es` | `en` | `fr` | `ca`,
+}
+```
+
+<Expandable title="Entidad Properties">
+  <ResponseField name="entidad_id" type="number">
+    Unique identifier for the entity
+  </ResponseField>
+
+  <ResponseField name="nombre" type="string" required>
+    Legal name of the entity
+  </ResponseField>
+
+  <ResponseField name="nif" type="string" required>
+    Tax identification number (NIF in Spain)
+  </ResponseField>
+
+  <ResponseField name="abreviatura" type="string">
+    Optional abbreviated name
+  </ResponseField>
+
+  <ResponseField name="pin" type="string" required>
+    PIN code for entity authentication
+  </ResponseField>
+
+  <ResponseField name="nombre_contacto" type="string">
+    Optional contact person name
+  </ResponseField>
+
+  <ResponseField name="email" type="string" required>
+    Primary email address
+  </ResponseField>
+
+  <ResponseField name="telefono1" type="string" required>
+    Primary phone number
+  </ResponseField>
+
+  <ResponseField name="telefono2" type="string">
+    Optional secondary phone number
+  </ResponseField>
+
+  <ResponseField name="alerta" type="boolean" required>
+    Whether alerts are enabled for this entity
+  </ResponseField>
+
+  <ResponseField name="idioma" type="'es' | 'en' | 'fr' | 'ca'" required>
+    Preferred language: Spanish (es), English (en), French (fr), or Catalan (ca)
+  </ResponseField>
+</Expandable>
+
+## Usage Example
+
+A complete provider with all related information:
+
+```typescript
+const provider: Provider = {
+  proveedor_id: 42,
+  tipo_proveedor_id: 1,
+  tipo_proveedor: {
+    tipo_proveedor_id: 1,
+    nombre: "Priority Supplier"
+  },
+  codigo_sap: "PROV-001",
+  email_notificaciones: "notifications@supplier.com",
+  entidad: {
+    entidad_id: 100,
+    nombre: "Acme Supplies Ltd.",
+    nif: "B12345678",
+    abreviatura: "ACME",
+    pin: "1234",
+    nombre_contacto: "John Smith",
+    email: "contact@supplier.com",
+    telefono1: "+34912345678",
+    telefono2: "+34912345679",
+    alerta: true,
+    idioma: "en"
+  }
+}
+
+const carrier: Carrier = {
+  transportista_id: 25,
+  puede_gestionar: true,
+  entidad: {
+    entidad_id: 101,
+    nombre: "Express Transport Co.",
+    nif: "B87654321",
+    pin: "5678",
+    email: "info@transport.com",
+    telefono1: "+34987654321",
+    alerta: false,
+    idioma: "es"
+  }
+}
+```
+
+## Related Models
+
+- [Booking](/api/models/booking) - Bookings created by providers
+- [Material](/api/models/material) - Materials that can be restricted by provider type
+- [Dock](/api/models/dock) - Docks that carriers manage

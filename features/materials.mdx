@@ -1,0 +1,413 @@
+---
+title: 'Material Management'
+description: 'Track materials, configure restrictions, and manage material groups'
+icon: 'box-open'
+---
+
+## Overview
+
+Materials represent the goods being delivered through the booking system. Each material has specific requirements including compatible truck types, allowed docks, and quantity restrictions. The system also supports material locks to control delivery quotas over time periods.
+
+## Material Data Model
+
+Materials are defined with relational data linking to trucks and docks:
+
+```typescript
+export interface Material {
+  material_id: number,
+  codigo_sap: string,
+  nombre: string,
+
+  // Relations
+  tipo_camiones?: TipoCamion[],
+  muelles?: Muelle[],
+
+  // Display fields for generic component
+  conjuntoCamiones?: any; 
+  conjuntoMuelles?: any;  
+}
+```
+
+### SAP Integration
+
+The `codigo_sap` field integrates with SAP systems for inventory and order management, providing a bridge between the booking system and enterprise resource planning.
+
+## Routes
+
+```typescript
+// Material management
+{ path: 'materials', component: MaterialPageComponent },
+{ path: 'materials/add', component: MaterialAddUpdateComponent },
+{ path: 'materials/edit', component: MaterialAddUpdateComponent },
+
+// Material locks (restrictions)
+{ path: 'materials/lock', component: MaterialLockPageComponent },
+{ path: 'materials/lock/add', component: MaterialLockAddComponent },
+```
+
+## Viewing Materials
+
+The material list displays comprehensive information:
+
+```typescript
+columns = [
+  { key: 'codigo_sap', label: 'Codi Sap' },
+  { key: 'nombre', label: 'Nombre Material' },
+  { key: 'estadoFormated', label: 'Estado' },
+  { key: 'conjuntoCamiones', label: 'Camiones Permitidos'},
+  { key: 'conjuntoMuelles', label: 'Muelles Permitidos'}
+];
+
+loadDefaultData() {
+  this._materialPageService.getMaterials().subscribe({
+    next: (materials) => {
+      this.materials = materials.map((material: Material) => {
+        // Format truck types for display
+        if (material.tipo_camiones && material.tipo_camiones.length > 0) {
+          const nombresCamiones = material.tipo_camiones.map(
+            (tipoCamion: TipoCamion) => tipoCamion.nombre
+          );
+          material.conjuntoCamiones = nombresCamiones.join(', ');
+        }
+
+        // Format docks for display
+        if (material.muelles && material.muelles.length > 0) {
+          const nombresMuelles = material.muelles.map(
+            (muelle: Muelle) => muelle.nombre
+          );
+          material.conjuntoMuelles = nombresMuelles.join(', ');
+        }
+
+        return material;
+      });
+      this.isLoading = false;
+    }
+  })
+}
+```
+
+<Info>
+  The system dynamically formats related entities (trucks and docks) into comma-separated strings for easy viewing in the table.
+</Info>
+
+## Creating and Editing Materials
+
+<ParamField path="codigo_sap" type="string" required>
+  SAP code for integration with enterprise systems
+</ParamField>
+
+<ParamField path="nombre" type="string" required>
+  Material name (e.g., "Copper Wire", "Steel Plates")
+</ParamField>
+
+<ParamField path="tipo_camiones" type="TipoCamion[]" required>
+  Array of allowed truck types for this material
+</ParamField>
+
+<ParamField path="muelles" type="Muelle[]" required>
+  Array of docks where this material can be delivered
+</ParamField>
+
+### Implementation
+
+```typescript
+onEdit(material: Material) {
+  this.router.navigate(['materials/edit'], {
+    state: {
+      material: { ...material },
+      method: 'update'
+    }
+  });
+}
+```
+
+## Material Restrictions in Bookings
+
+When creating a booking, material selection drives available options:
+
+```typescript
+// Material selection triggers filtering
+this.bookingform.get('material1')?.valueChanges.subscribe((materialId) => {
+  this.actualizarCamionesYMuelles(materialId);
+});
+
+private actualizarCamionesYMuelles(materialId: number): void {
+  const material = this.materials.find(
+    (m) => m.material_id === Number(materialId)
+  );
+
+  if (material && material.tipo_camiones && material.muelles) {
+    this.itemsDisponible = {
+      camiones: material.tipo_camiones,  // Filtered trucks
+      muelles: material.muelles,          // Filtered docks
+    };
+
+    // Auto-select if only one option
+    if (
+      this.method !== 'update' &&
+      this.itemsDisponible.camiones.length === 1 &&
+      !this.bookingform.get('tipo_camion')?.value
+    ) {
+      const unicoCamion = this.itemsDisponible.camiones[0];
+      this.bookingform
+        .get('tipo_camion')
+        ?.setValue(unicoCamion.tipo_camion_id);
+    }
+  } else {
+    this.itemsDisponible = { camiones: [], muelles: [] };
+  }
+}
+```
+
+<Info>
+  When only one truck type is compatible with the selected material, it's automatically selected to streamline the booking process.
+</Info>
+
+## Dual Material Bookings
+
+Bookings can include up to two different materials:
+
+```typescript
+export interface Booking {
+  material1_id: number;
+  material1?: Material
+
+  material2_id?: number | null;
+  material2?: Material | null;
+  
+  cantidad1: number;
+  cantidad2?: number;
+  pedido1: string;
+  pedido2?: string | null;
+}
+```
+
+### Validation for Dual Materials
+
+```typescript
+if (this.bookingform.get('numero_descargas')?.value === '2') {
+  if (
+    this.bookingform.get('material1')?.value ===
+    this.bookingform.get('material2')?.value
+  ) {
+    this.toastr.error(
+      'Se han indicado dos descargas, pero el material es el mismo. Por favor, seleccione un segundo material distinto.',
+      'Error en materiales'
+    );
+    return false;
+  }
+
+  const cantidad1 = this.bookingform.get('cantidad2')?.value;
+  if (
+    !this.bookingform.get('material2')?.value ||
+    cantidad1 < this.rangoPeso.min_kg ||
+    cantidad1 > this.rangoPeso.max_kg
+  ) {
+    this.toastr.error(
+      `La cantidad del segundo material debe estar entre ${this.rangoPeso.min_kg} y ${this.rangoPeso.max_kg} kg.`,
+      'Cantidad inválida'
+    );
+    return false;
+  }
+}
+```
+
+<Warning>
+  When booking dual materials:
+  - Materials must be different
+  - Each material must have its own quantity
+  - Both quantities must fall within the weight range
+  - Separate order numbers (pedido1, pedido2) can be used
+</Warning>
+
+## Material Locks (Bloqueo Grupo Material)
+
+Material locks restrict the total quantity that can be booked for specific material groups over a time period. This is useful for:
+
+- Quota management by provider type
+- Capacity planning
+- Seasonal restrictions
+- Contract limits
+
+### Material Lock Model
+
+```typescript
+export interface MaterialLock {
+  bloqueo_grupo_id?: number,
+  tipoproveedor: TipoProveedor
+  cantidad_total: number,
+  cantidad_disponible: number,
+  inicio: string,
+  fin: string,
+  detalles: MaterialLockDetail[],
+}
+```
+
+### Lock Details
+
+Each material lock can apply to multiple materials:
+
+```typescript
+export interface MaterialLockDetail {
+  // Detail fields linking materials to locks
+}
+```
+
+### Creating Material Locks
+
+<ParamField path="tipoproveedor" type="TipoProveedor" required>
+  Provider type this lock applies to
+</ParamField>
+
+<ParamField path="cantidad_total" type="number" required>
+  Total quota for the period (in kg)
+</ParamField>
+
+<ParamField path="cantidad_disponible" type="number" required>
+  Remaining available quantity (updated as bookings are made)
+</ParamField>
+
+<ParamField path="inicio" type="datetime" required>
+  Start date/time of the restriction period
+</ParamField>
+
+<ParamField path="fin" type="datetime" required>
+  End date/time of the restriction period
+</ParamField>
+
+<ParamField path="detalles" type="MaterialLockDetail[]" required>
+  Array of materials included in this lock
+</ParamField>
+
+## Lock Validation During Booking
+
+When creating a booking, the system validates against active material locks:
+
+```typescript
+request.subscribe({
+  next: () => {
+    this.toastr.success('Reserva creada correctamente', 'Reserva Añadida');
+    this.router.navigate(['/bookings']);
+  },
+  error: (err) => {
+    if (err.error.id === 1) {
+      this.toastr.error(
+        err.error.message,
+        `Error Reserva material ${err.error.material}`
+      );
+    }
+  }
+});
+```
+
+The backend checks:
+1. Whether the material is subject to a lock
+2. Whether the lock applies to the provider type
+3. Whether sufficient quota remains
+4. Whether the booking period falls within the lock period
+
+<Warning>
+  Material lock validation happens server-side during booking submission. If the quota is exceeded, the booking will be rejected with an error message indicating which material caused the issue.
+</Warning>
+
+## Material Display in Calendar
+
+Materials are displayed in calendar event titles:
+
+```typescript
+let title = '';
+if (this.isExternalUser) {
+  title = 'OCUPADO';
+} else {
+  title = material2?.material_id
+    ? `${proveedor?.proveedor_id} - ${material1?.material_id} - ${material2?.material_id}`
+    : `${proveedor?.proveedor_id} - ${material1?.material_id}`;
+}
+
+return {
+  title,
+  start: inicio,
+  end: fin,
+  backgroundColor: muelle?.color,
+  extendedProps: b
+};
+```
+
+## Material Fetching for Bookings
+
+The booking service can fetch multiple materials at once:
+
+```typescript
+getMaterials(materials: number[]): Observable<any> {
+  let params = new HttpParams();
+  if (materials.length > 0) {
+    params = params.set('id1', materials[0]);
+  }
+  if (materials.length > 1) {
+    params = params.set('id2', materials[1]);
+  }
+  return this.http.get(`${environment.apiBaseUrl}/materiales`, { params });
+}
+```
+
+This is used when printing bookings to display full material names instead of IDs.
+
+## Deleting Materials
+
+Material deletion is restricted to prevent data integrity issues:
+
+```typescript
+onDelete(material: Material) {
+  this.isLoading = true;
+  this._materialPageService.deleteProvider(material).subscribe({
+    next: () => {
+      this.loadDefaultData();
+      this.toastr.success('Material eliminado correctamente', 'Éxito');
+      this.isLoading = false;
+    },
+    error: (err) => {
+      console.error('Error eliminando material',  err);
+      this.isLoading = false;
+    }
+  });
+}
+```
+
+<Warning>
+  Materials referenced in existing bookings cannot be deleted. The system will return an error if deletion is attempted on materials with active or historical bookings.
+</Warning>
+
+## Material Groups and Categories
+
+Materials can be organized into groups for:
+
+- Lock management (bloqueo_grupo_material)
+- Reporting and analytics
+- Permission-based filtering
+- Operational categorization
+
+Groups are managed through the material lock system, where locks apply to entire material groups rather than individual materials.
+
+## Best Practices
+
+<Info>
+  **Material Configuration**
+  - Always assign at least one truck type and one dock to each material
+  - Use clear, descriptive names that operators can easily identify
+  - Maintain SAP codes accurately for integration consistency
+  - Review and update material-truck-dock relationships regularly
+</Info>
+
+<Info>
+  **Material Locks**
+  - Set realistic quotas based on capacity and contracts
+  - Use appropriate time periods (weekly, monthly, quarterly)
+  - Monitor `cantidad_disponible` to prevent quota exhaustion
+  - Communicate lock periods to affected providers in advance
+</Info>
+
+## Related Features
+
+- [Bookings](/features/bookings) - Material selection in reservations
+- [Docks](/features/docks) - Material-dock compatibility
+- [Calendar](/features/calendar) - Visual material tracking

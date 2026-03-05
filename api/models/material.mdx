@@ -1,0 +1,189 @@
+---
+title: 'Material'
+description: 'The Material model represents materials that can be loaded/unloaded, along with their restrictions and lock mechanisms'
+---
+
+## Overview
+
+The `Material` model represents a material or product that can be loaded or unloaded at the facility. Materials can have associated truck types and docks, and can be subject to group locks that restrict availability based on provider type and time periods.
+
+## Material Interface
+
+```typescript
+export interface Material {
+  material_id: number,
+  codigo_sap: string,
+  nombre: string,
+
+  // Relacion
+  tipo_camiones?: TipoCamion[],
+  muelles?: Muelle[],
+
+  //Solo se utiliza para user el componente genérico del listado y esto tendrá 
+  // un valor con todos los nombres de los elementos seprados por una ','
+  conjuntoCamiones?: any; 
+  conjuntoMuelles?: any;  
+}
+```
+
+## Properties
+
+<ResponseField name="material_id" type="number" required>
+  Unique identifier for the material
+</ResponseField>
+
+<ResponseField name="codigo_sap" type="string" required>
+  SAP system code for the material
+</ResponseField>
+
+<ResponseField name="nombre" type="string" required>
+  Display name of the material
+</ResponseField>
+
+<ResponseField name="tipo_camiones" type="TipoCamion[]">
+  Array of truck types that are allowed to transport this material
+</ResponseField>
+
+<ResponseField name="muelles" type="Muelle[]">
+  Array of docks where this material can be loaded/unloaded
+</ResponseField>
+
+<ResponseField name="conjuntoCamiones" type="any">
+  Formatted string containing all truck type names separated by commas, used for generic list component display
+</ResponseField>
+
+<ResponseField name="conjuntoMuelles" type="any">
+  Formatted string containing all dock names separated by commas, used for generic list component display
+</ResponseField>
+
+## MaterialLock Interface
+
+The `MaterialLock` (Bloqueo Grupo Material) interface represents a group lock that restricts material availability for specific provider types during a time period.
+
+```typescript
+export interface MaterialLock {
+  bloqueo_grupo_id?: number,
+  tipoproveedor: TipoProveedor
+  cantidad_total: number,
+  cantidad_disponible: number,
+  inicio: string,
+  fin: string,
+  detalles: MaterialLockDetail[],
+}
+```
+
+<Expandable title="MaterialLock Properties">
+  <ResponseField name="bloqueo_grupo_id" type="number">
+    Unique identifier for the material lock group
+  </ResponseField>
+
+  <ResponseField name="tipoproveedor" type="TipoProveedor" required>
+    The provider type this lock applies to
+  </ResponseField>
+
+  <ResponseField name="cantidad_total" type="number" required>
+    Total quantity allocated for this lock period
+  </ResponseField>
+
+  <ResponseField name="cantidad_disponible" type="number" required>
+    Remaining available quantity within this lock period
+  </ResponseField>
+
+  <ResponseField name="inicio" type="string" required>
+    Start date/time of the lock period (ISO 8601 format)
+  </ResponseField>
+
+  <ResponseField name="fin" type="string" required>
+    End date/time of the lock period (ISO 8601 format)
+  </ResponseField>
+
+  <ResponseField name="detalles" type="MaterialLockDetail[]" required>
+    Array of detail records specifying which materials are included in this lock
+  </ResponseField>
+</Expandable>
+
+## MaterialLockDetail Interface
+
+The `MaterialLockDetail` (Bloqueo Grupo Material Detalle) interface represents individual materials within a material lock group.
+
+```typescript
+export interface MaterialLockDetail {
+    bloqueo_grupo_detalle_id?: number,
+    bloqueo_grupo_id: number,
+    material_id: number,
+    material: Material
+}
+```
+
+<Expandable title="MaterialLockDetail Properties">
+  <ResponseField name="bloqueo_grupo_detalle_id" type="number">
+    Unique identifier for this lock detail record
+  </ResponseField>
+
+  <ResponseField name="bloqueo_grupo_id" type="number" required>
+    ID of the parent material lock group
+  </ResponseField>
+
+  <ResponseField name="material_id" type="number" required>
+    ID of the material included in this lock
+  </ResponseField>
+
+  <ResponseField name="material" type="Material" required>
+    The material object with full details
+  </ResponseField>
+</Expandable>
+
+## Usage Example
+
+A material with lock restrictions:
+
+```typescript
+const material: Material = {
+  material_id: 101,
+  codigo_sap: "MAT-001",
+  nombre: "Steel Beams",
+  tipo_camiones: [
+    {
+      tipo_camion_id: 1,
+      nombre: "Heavy Truck",
+      descripcion: "40-ton capacity",
+      tiempo_descarga_1: 60,
+      bloqueo_muelles: false
+    }
+  ],
+  muelles: [
+    {
+      muelle_id: 1,
+      nombre: "Dock A",
+      // ... other dock properties
+    }
+  ]
+}
+
+const materialLock: MaterialLock = {
+  bloqueo_grupo_id: 5,
+  tipoproveedor: {
+    tipo_proveedor_id: 2,
+    nombre: "Priority Supplier"
+  },
+  cantidad_total: 1000,
+  cantidad_disponible: 750,
+  inicio: "2025-03-01T00:00:00Z",
+  fin: "2025-03-31T23:59:59Z",
+  detalles: [
+    {
+      bloqueo_grupo_detalle_id: 10,
+      bloqueo_grupo_id: 5,
+      material_id: 101,
+      material: material
+    }
+  ]
+}
+```
+
+## Related Models
+
+- [Booking](/api/models/booking) - Bookings that specify materials
+- [Dock](/api/models/dock) - Docks where materials are handled
+- [Provider](/api/models/provider) - Providers affected by material locks
+- **TipoCamion** - Truck types compatible with materials

@@ -1,0 +1,150 @@
+---
+title: 'Dock'
+description: 'The Muelle (Dock) model represents a loading dock with its scheduling and availability'
+---
+
+## Overview
+
+The `Muelle` (Dock) model represents a physical loading dock in the facility. Each dock has scheduling information that defines when it's available for bookings, along with visual properties like color coding for easy identification in the user interface.
+
+## Muelle Interface
+
+```typescript
+export interface Muelle {
+  muelle_id: number,
+  color: string,
+  descripcion: string,
+  nombre: string,
+
+  // Relacion
+  empresa: Carrier,
+  empresa_id: number,
+
+  horarios: HorarioMuelle[],
+
+  // Formato visual
+  abierto_festivosFormated?: string,
+  estadoFormated?: string
+}
+```
+
+## Properties
+
+<ResponseField name="muelle_id" type="number" required>
+  Unique identifier for the dock
+</ResponseField>
+
+<ResponseField name="color" type="string" required>
+  Hex color code for visual identification of the dock in the UI (e.g., "#FF5733")
+</ResponseField>
+
+<ResponseField name="descripcion" type="string" required>
+  Detailed description of the dock
+</ResponseField>
+
+<ResponseField name="nombre" type="string" required>
+  Display name of the dock
+</ResponseField>
+
+<ResponseField name="empresa_id" type="number" required>
+  ID of the carrier company assigned to this dock
+</ResponseField>
+
+<ResponseField name="empresa" type="Carrier" required>
+  The carrier company object that manages this dock
+</ResponseField>
+
+<ResponseField name="horarios" type="HorarioMuelle[]" required>
+  Array of schedule objects defining when the dock is available
+</ResponseField>
+
+<ResponseField name="abierto_festivosFormated" type="string">
+  Formatted string indicating holiday availability status
+</ResponseField>
+
+<ResponseField name="estadoFormated" type="string">
+  Formatted string representing the current dock status
+</ResponseField>
+
+## HorarioMuelle Interface
+
+The `HorarioMuelle` interface defines the operating hours for a dock on specific days of the week.
+
+```typescript
+export interface HorarioMuelle {
+  horarios_muelle_id: number,
+  muelle_id: number,
+  dia_semana: number,
+  inicio: Time,
+  fin: Time
+}
+```
+
+### Properties
+
+<ResponseField name="horarios_muelle_id" type="number" required>
+  Unique identifier for this schedule entry
+</ResponseField>
+
+<ResponseField name="muelle_id" type="number" required>
+  ID of the dock this schedule belongs to
+</ResponseField>
+
+<ResponseField name="dia_semana" type="number" required>
+  Day of the week (0 = Sunday, 1 = Monday, ..., 6 = Saturday)
+</ResponseField>
+
+<ResponseField name="inicio" type="Time" required>
+  Start time when the dock opens (Angular Time type)
+</ResponseField>
+
+<ResponseField name="fin" type="Time" required>
+  End time when the dock closes (Angular Time type)
+</ResponseField>
+
+## Usage Example
+
+A typical dock might have multiple schedule entries:
+
+```typescript
+const dock: Muelle = {
+  muelle_id: 1,
+  nombre: "Dock A",
+  descripcion: "Main loading dock for trucks",
+  color: "#4CAF50",
+  empresa_id: 5,
+  empresa: {
+    transportista_id: 5,
+    puede_gestionar: true,
+    entidad: {
+      nombre: "Transport Co.",
+      nif: "B12345678",
+      // ... other entity fields
+    }
+  },
+  horarios: [
+    {
+      horarios_muelle_id: 1,
+      muelle_id: 1,
+      dia_semana: 1, // Monday
+      inicio: { hours: 8, minutes: 0 },
+      fin: { hours: 17, minutes: 0 }
+    },
+    {
+      horarios_muelle_id: 2,
+      muelle_id: 1,
+      dia_semana: 2, // Tuesday
+      inicio: { hours: 8, minutes: 0 },
+      fin: { hours: 17, minutes: 0 }
+    }
+    // ... more schedule entries
+  ]
+}
+```
+
+## Related Models
+
+- [Booking](/api/models/booking) - Reservations assigned to this dock
+- [Provider](/api/models/provider) - Providers using this dock
+- **Carrier** - Transport company managing the dock
+- **Company** - LF&CS company entity

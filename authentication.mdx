@@ -1,0 +1,463 @@
+---
+title: Authentication
+description: Understanding authentication, session management, and access control in Reserva Camions
+---
+
+## Overview
+
+Reserva Camions implements a secure, cookie-based authentication system using Laravel Sanctum. The system supports two types of users:
+
+- **Internal Users** (usuarios) - Administrators and dock managers with email/password login
+- **External Entities** (entidades) - Providers and carriers using PIN-based authentication
+
+<Warning>
+All authenticated routes are protected by the `authGuard`. Unauthenticated requests are automatically redirected to `/login`.
+</Warning>
+
+## Authentication Flow
+
+### 1. Login Process
+
+The login flow involves CSRF protection and cookie-based session management:
+
+```typescript
+// From login.service.ts:20-30
+login(login: string, password: string): Observable<LoggedUser> {
+  return this.http.get(`${environment.apiBaseUrl}/sanctum/csrf-cookie`, 
+    { withCredentials: true }
+  ).pipe(
+    switchMap(() =>
+      this.http.post<LoggedUser>(`${environment.apiBaseUrl}/login`,
+        { login, password },
+        { withCredentials: true }
+      )
+    ),
+    tap(user => this._authState.next(user))
+  );
+}
+```
+
+**Steps:**
+
+<Steps>
+  <Step title="CSRF Cookie Request">
+    Before authentication, the client requests a CSRF token from Laravel Sanctum:
+
+    ```typescript
+    GET /sanctum/csrf-cookie
+    ```
+
+    This sets an HTTP-only cookie with the CSRF token for subsequent requests.
+  </Step>
+
+  <Step title="Login Credentials">
+    Submit credentials to the login endpoint:
+
+    ```typescript
+    POST /login
+    {
+      "login": "user@example.com",  // or entity PIN
+      "password": "yourpassword"
+    }
+    ```
+
+    <Info>
+    The `login` field accepts either an email address (for internal users) or a PIN code (for external entities).
+    </Info>
+  </Step>
+
+  <Step title="Session Cookie">
+    On successful authentication, the server:
+    - Validates credentials
+    - Creates a server-side session
+    - Returns session cookie (HTTP-only, secure)
+    - Returns user object with instance type
+
+    ```typescript
+    // Response format
+    {
+      "logged": true,
+      "instance": "usuario",  // or "entidad"
+      "user": {
+        // User details based on instance type
+      }
+    }
+    ```
+  </Step>
+
+  <Step title="State Management">
+    The LoginService stores the authenticated user in a BehaviorSubject:
+
+    ```typescript
+    // From login.service.ts:13-14
+    private _authState = new BehaviorSubject<LoggedUser | null>(null);
+    authState$ = this._authState.asObservable();
+    ```
+
+    This allows reactive updates throughout the application when authentication state changes.
+  </Step>
+</Steps>
+
+### 2. Session Verification
+
+The application checks authentication status on initialization and route navigation:
+
+```typescript
+// From login.service.ts:37-46
+checkAuth(): Observable<LoggedUser | null> {
+  return this.http.get<LoggedUser>(`${environment.apiBaseUrl}/authenticated`, 
+    { withCredentials: true }
+  ).pipe(
+    tap(user => this._authState.next(user)),
+    catchError(() => {
+      this._authState.next(null);
+      return of(null);
+    })
+  );
+}
+```
+
+**Usage:**
+- Called automatically when LoginService is constructed
+- Validates existing session cookie
+- Restores user state if session is valid
+- Clears state if session expired or invalid
+
+### 3. Logout Process
+
+```typescript
+// From login.service.ts:32-35
+logout(): Observable<any> {
+  return this.http.post(`${environment.apiBaseUrl}/logout`, {}, 
+    { withCredentials: true }
+  ).pipe(
+    tap(() => this._authState.next(null))
+  );
+}
+```
+
+**Logout behavior:**
+1. Sends POST request to `/logout` endpoint
+2. Server invalidates session and clears cookie
+3. Client clears authentication state
+4. User is redirected to login page
+
+## Route Protection
+
+All authenticated routes are protected by the `authGuard` function guard:
+
+```typescript
+// From auth.guard.ts:8-33
+export const authGuard: CanActivateFn = async () => {
+  const loginService = inject(LoginService);
+  const router = inject(Router);
+
+  // 1️⃣ Si ya tenemos usuario en memoria
+  if (loginService.currentUser) return true;
+
+  // 2️⃣ Si no, consultar backend
+  try {
+    const res = await loginService.checkAuth().toPromise();
+
+    // Revisar la respuesta del backend
+    if (res?.logged && res?.user) {
+      return true;
+    }
+
+    // No autenticado → redirigir al login
+    router.navigate(['/login']);
+    return false;
+
+  } catch (error) {
+    // Error de red o backend → bloquear navegación
+    router.navigate(['/login']);
+    return false;
+  }
+};
+```
+
+**Guard Logic:**
+
+1. **Memory Check** - First checks if user is already in memory (fast path)
+2. **Backend Verification** - If not in memory, verifies session with backend
+3. **Allow Access** - If authenticated (`logged: true`), allows route activation
+4. **Redirect** - If not authenticated or on error, redirects to `/login`
+
+**Route Configuration:**
+
+```typescript
+// From app.routes.ts:37-106
+export const routes: Routes = [
+  { path: 'login', component: LoginComponent },
+  {
+    path: '',
+    component: MainLayoutComponent,
+    canActivate: [authGuard],  // 🔒 Guard applied here
+    children: [
+      { path: 'calendar', component: CalendarPageComponent },
+      { path: 'profile', component: ProfilePageComponent },
+      // ... all other protected routes
+    ]
+  }
+];
+```
+
+<Info>
+The guard is applied to the parent route, automatically protecting all child routes. Only `/login` is publicly accessible.
+</Info>
+
+## User Model and Instance Types
+
+Reserva Camions uses discriminated unions to handle different user types:
+
+```typescript
+// From logged_user.model.ts:9-24
+export interface LoggedProfile {
+  instance: 'usuario';  // Literal type
+  user: Profile;
+  logged: boolean;
+}
+
+export interface LoggedEntidad {
+  instance: 'entidad';  // Literal type
+  user: Entidad;
+  logged: boolean;
+  proveedor?: Provider | null;
+  transportista?: Carrier | null;
+}
+
+export type LoggedUser = LoggedProfile | LoggedEntidad;
+```
+
+### Profile (Internal Users)
+
+```typescript
+// From usuario.model.ts:3-20
+export interface Profile {
+  id?: string;
+  nombre: string;
+  apellidos?: string;
+  username: string;
+  contraseña: string;
+  email: string;
+  password?: string;
+  NIF?: string;
+  tel1?: number;
+  rol_id?: number;
+  idioma?: 'es' | 'en' | 'fr' | 'cat';
+  roles?: Rol[];          // Multiple roles support
+  rolesFormated?: string;
+}
+```
+
+**Key Features:**
+- Email-based authentication
+- Multiple role assignment
+- Language preference configuration
+- Full administrative access
+
+### Entidad (External Users)
+
+```typescript
+// From entidad.model.ts:3-15
+export interface Entidad {
+  entidad_id?: number;
+  nombre: string;
+  nif: string;
+  abreviatura?: string;
+  pin: string;            // Used for authentication
+  nombre_contacto?: string;
+  email: string;
+  telefono1: string;
+  telefono2?: string;
+  alerta: boolean;
+  idioma: 'es' | 'en' | 'fr' | 'ca';
+}
+```
+
+**Key Features:**
+- PIN-based authentication
+- Associated with Provider or Carrier
+- Limited calendar view (sees "OCUPADO" for others)
+- Alert notifications support
+
+## Role-Based Access Control
+
+### Checking User Instance
+
+Use the `instance` discriminator to determine user type:
+
+```typescript
+// From calendar-page.component.ts:50-52
+get isExternalUser(): boolean {
+  return this._loginService.currentUser?.instance === 'entidad';
+}
+```
+
+This pattern is used throughout the application to conditionally render UI and restrict functionality:
+
+```typescript
+// From calendar-page.component.ts:72-84
+eventMouseEnter: (info) => {
+  // Si es externo NO mostramos tooltip con detalles
+  if (this.isExternalUser) return;
+
+  this.tooltipVisible = true;
+  this.tooltipData = {
+    title: info.event.title,
+    proveedor: props['proveedor']?.entidad?.nombre || 'N/A',
+    matricula: props['matricula'] || 'S/N',
+  };
+  // ...
+}
+```
+
+### Role Model
+
+```typescript
+// From rol.model.ts:1-5
+export interface Rol {
+  rol_id: number;
+  nombre: string;
+  descripcion: string;
+}
+```
+
+Internal users can have multiple roles assigned through the `Profile.roles` array.
+
+## Security Considerations
+
+<Warning>
+**Important Security Practices:**
+
+1. **HTTP-Only Cookies** - Session cookies cannot be accessed via JavaScript, preventing XSS attacks
+2. **CSRF Protection** - Laravel Sanctum CSRF tokens protect against cross-site request forgery
+3. **Credentials Include** - Always use `withCredentials: true` for authenticated requests
+4. **Backend Validation** - Never trust client-side checks; always validate on the server
+5. **Instance Filtering** - External users only receive their own data from the API
+</Warning>
+
+### Data Privacy for External Users
+
+External users see limited information:
+
+```typescript
+// From calendar-page.component.ts:150-159
+let title = '';
+if (this.isExternalUser) {
+  title = 'OCUPADO';  // Hide details from external users
+} else {
+  title = material2?.material_id
+    ? `${proveedor?.proveedor_id} - ${material1?.material_id} - ${material2?.material_id}`
+    : `${proveedor?.proveedor_id} - ${material1?.material_id}`;
+}
+```
+
+<Info>
+The backend should also filter data, only returning bookings associated with the external entity's provider or carrier.
+</Info>
+
+## Common Patterns
+
+### Accessing Current User
+
+```typescript
+// From login.service.ts:48-50
+get currentUser(): LoggedUser | null {
+  return this._authState.value;
+}
+```
+
+### Subscribing to Auth State
+
+```typescript
+this.loginService.authState$.subscribe(user => {
+  if (user?.logged) {
+    // User is authenticated
+    if (user.instance === 'usuario') {
+      // Internal user logic
+    } else {
+      // External entity logic
+    }
+  } else {
+    // User is not authenticated
+  }
+});
+```
+
+### Login Component Implementation
+
+```typescript
+// From login.component.ts:27-45
+onSubmit() {
+  if (!this.email || !this.password) return;
+
+  this.loading = true;
+  this.errorMessage = '';
+
+  this._loginService.login(this.email, this.password).subscribe({
+    next: () => {
+      this.loading = false;
+      this.router.navigate(['/']);  // Redirects to /calendar
+    },
+    error: (err) => {
+      this.loading = false;
+      this.errorMessage = 'Credenciales incorrectas.';
+      this.toastr.error(this.errorMessage, 'Error');
+      console.error(err);
+    }
+  });
+}
+```
+
+## API Endpoints
+
+| Endpoint | Method | Description | Auth Required |
+|----------|--------|-------------|---------------|
+| `/sanctum/csrf-cookie` | GET | Request CSRF token | No |
+| `/login` | POST | Authenticate user | No |
+| `/logout` | POST | Invalidate session | Yes |
+| `/authenticated` | GET | Check session validity | Yes |
+
+<Tip>
+All API requests must include `withCredentials: true` in the HTTP client configuration to send cookies with requests.
+</Tip>
+
+## Troubleshooting
+
+### Session Expired
+
+If the session expires, the guard will:
+1. Detect invalid session during `checkAuth()`
+2. Clear authentication state
+3. Redirect to `/login`
+
+Users must re-authenticate to continue.
+
+### CORS Issues
+
+Ensure your API is configured to:
+- Accept credentials in CORS policy
+- Whitelist your frontend origin
+- Include `Access-Control-Allow-Credentials: true` header
+
+### Cookie Not Sent
+
+Verify all HTTP requests include:
+```typescript
+{ withCredentials: true }
+```
+
+Without this option, browsers won't send the session cookie.
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="User Management" icon="users" href="/admin/users">
+    Learn how to create and manage user accounts and roles
+  </Card>
+  
+  <Card title="Authentication API" icon="code" href="/api/services/auth">
+    Explore authentication API endpoints in detail
+  </Card>
+</CardGroup>

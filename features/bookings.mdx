@@ -1,0 +1,477 @@
+---
+title: 'Booking Management'
+description: 'Create, manage, and track truck booking reservations in Reserva Camions'
+icon: 'calendar-check'
+---
+
+## Overview
+
+The booking system is the core feature of Reserva Camions, allowing users to schedule truck deliveries with precise time slots, dock assignments, and material tracking. Each booking (reserva) coordinates multiple entities including providers, carriers, materials, and dock availability.
+
+## Booking Data Model
+
+Bookings are defined by the `Booking` interface with comprehensive relational data:
+
+```typescript
+export interface Booking {
+  reserva_id: number;
+
+  empresa_lfycs?: Company;
+  empresa_lfycs_id: number;
+
+  tipo_camion_id: number;
+  tipo_camion?: TipoCamion;
+
+  material1_id: number;
+  material1?: Material
+
+  material2_id?: number | null;
+  material2?: Material | null;
+
+  proveedor_id: number;
+  proveedor?: Provider
+
+  transportista_id: number;
+  transportista?: Carrier
+
+  muelle_id: number;
+  muelle?: Muelle
+
+  estado_id: number;
+  estado?: Status;
+
+  cantidad1: number;
+  cantidad2?: number;
+  pedido1: string;
+  pedido2?: string | null;
+  matricula_camion: string;
+
+  inicio: string;  // ISO datetime (e.g., "2025-11-07T08:00:00Z")
+  fin: string;
+  duracion: number;
+
+  telefono?: string | null;
+  aduana: boolean;
+  notas?: string | null;
+
+  documentos?: BookingDocument[];
+
+  created_at?: string;
+  updated_at?: string;
+}
+```
+
+### Document Attachments
+
+Bookings can have multiple document attachments:
+
+```typescript
+export interface BookingDocument {
+  documento_reserva_id?: number,
+  reserva_id?: number,
+  url?: string,
+  name: string
+}
+```
+
+## Routes
+
+The booking feature uses lazy-loaded routes:
+
+```typescript
+// Main route with lazy loading
+{ path: 'bookings', loadChildren: () => import('./pages/booking-page/reserva.routes')}
+
+// Child routes
+export default [
+  {
+    path: '',
+    component: ReservaComponent  // List view
+  },
+  {
+    path: 'add',
+    component: ReservaAddUpdateComponent
+  },
+  {
+    path: 'edit',
+    component: ReservaAddUpdateComponent
+  },
+] as Routes;
+```
+
+## Creating a Booking
+
+<Steps>
+  <Step title="Select Material and Truck Type">
+    Choose the primary material to be delivered. The system automatically filters available truck types based on material compatibility.
+    
+    ```typescript
+    // Material selection triggers available trucks/docks
+    this.bookingform.get('material1')?.valueChanges.subscribe((materialId) => {
+      this.actualizarCamionesYMuelles(materialId);
+    });
+    ```
+    
+    If there's only one compatible truck type, it's automatically selected.
+  </Step>
+
+  <Step title="Configure Quantities and Deliveries">
+    Specify the quantity (in kg) and whether you need dual material delivery:
+    
+    - Single delivery: Only `material1` and `cantidad1` required
+    - Dual delivery: `material2` and `cantidad2` also required
+    
+    Quantities must fall within the configured weight range:
+    
+    ```typescript
+    if (cantidad0 < this.rangoPeso.min_kg || cantidad0 > this.rangoPeso.max_kg) {
+      this.toastr.error(
+        `La cantidad del primer material debe estar entre ${this.rangoPeso.min_kg} y ${this.rangoPeso.max_kg} kg.`,
+        'Cantidad inválida'
+      );
+      return false;
+    }
+    ```
+  </Step>
+
+  <Step title="Search Available Time Slots">
+    Open the calendar modal to find available docks and time slots:
+    
+    ```typescript
+    openCalendarModal(): void {
+      const tipoCamionId = +this.bookingform.get('tipo_camion')?.value;
+      const camion = this.itemsDisponible.camiones.find(
+        (c) => c.tipo_camion_id === tipoCamionId
+      );
+
+      const dialogRef = this.dialog.open(CalendarModalComponent, {
+        data: {
+          muelles: this.itemsDisponible.muelles,
+          duracionEntrega: camion?.tiempo_descarga_1,
+        }
+      });
+
+      dialogRef.afterClosed().subscribe((selectedDate: CalendarReservation) => {
+        if (selectedDate) {
+          this.bookingform.patchValue({
+            inicio: selectedDate.start,
+            fin: selectedDate.end,
+            muelle: selectedDate.resourceId,
+            duracion_entrega: camion?.tiempo_descarga_1?.toString() ?? '0',
+          });
+        }
+      });
+    }
+    ```
+    
+    The duration is automatically calculated based on truck type discharge time.
+  </Step>
+
+  <Step title="Enter Booking Details">
+    Complete the required fields:
+    
+    <ParamField path="matricula_camion" type="string" required>
+      Truck license plate number
+    </ParamField>
+    
+    <ParamField path="proveedor_id" type="number" required>
+      Provider/supplier making the delivery
+    </ParamField>
+    
+    <ParamField path="transportista_id" type="number" required>
+      Carrier/transportation company
+    </ParamField>
+    
+    <ParamField path="pedido1" type="string" required>
+      Order number or reference code
+    </ParamField>
+    
+    <ParamField path="estado_id" type="number" required>
+      Booking status (e.g., Pendiente, Confirmada)
+    </ParamField>
+    
+    <ParamField path="aduana" type="boolean">
+      Whether customs clearance is required
+    </ParamField>
+    
+    <ParamField path="notas" type="string">
+      Additional notes or special instructions
+    </ParamField>
+  </Step>
+
+  <Step title="Upload Documents (Optional)">
+    Attach relevant documents (PDF, DOCX, etc.) with validation:
+    
+    - Max file size: 5 MB per file
+    - Max total size: 20 MB
+    
+    ```typescript
+    onFileSelected(event: Event): void {
+      const maxSizePerFileMB = 5;
+      const maxTotalSizeMB = 20;
+      
+      // Validation logic
+      for (const file of files) {
+        const fileSizeMB = file.size / (1024 * 1024);
+        if (fileSizeMB > maxSizePerFileMB) {
+          continue;  // Skip oversized files
+        }
+        validFiles.push(file);
+      }
+    }
+    ```
+  </Step>
+
+  <Step title="Submit the Booking">
+    The form data is converted to FormData and submitted:
+    
+    ```typescript
+    onSubmit(): void {
+      const formData = new FormData();
+      
+      formData.append('tipo_camion_id', String(form.get('tipo_camion')?.value));
+      formData.append('material1_id', String(form.get('material1')?.value));
+      formData.append('muelle_id', String(form.get('muelle')?.value));
+      formData.append('inicio', formatDateToMySQL(form.get('inicio')?.value));
+      formData.append('fin', formatDateToMySQL(form.get('fin')?.value));
+      // ... more fields
+      
+      if (this.selectedFiles.length > 0) {
+        this.selectedFiles.forEach((file, index) => {
+          formData.append(`archivos[${index}]`, file, file.name);
+        });
+      }
+      
+      this._bookingService.createBooking(formData).subscribe({
+        next: () => {
+          this.toastr.success('Reserva creada correctamente', 'Reserva Añadida');
+          this.router.navigate(['/bookings']);
+        }
+      });
+    }
+    ```
+  </Step>
+</Steps>
+
+## Viewing Bookings
+
+The booking list displays all reservations with key information:
+
+```typescript
+displayedColumns: string[] = [
+  'hora_inicio',      // Start time
+  'tipo_camion',      // Truck type
+  'matricula',        // License plate
+  'id_materials',     // Materials
+  'muelle',           // Dock
+  'cantidad',         // Quantity
+  'id_proveedor',     // Provider
+  'pedido',           // Order number
+  'documentos',       // Attached documents
+  'acciones'          // Actions (edit/delete)
+];
+```
+
+### Pagination
+
+Booking lists support pagination with configurable page sizes:
+
+```typescript
+onPageChange(event: PageEvent) {
+  this.updatePagedData(event.pageIndex, event.pageSize);
+}
+
+updatePagedData(pageIndex: number, pageSize: number) {
+  const startIndex = pageIndex * pageSize;
+  const endIndex = startIndex + pageSize;
+  this.pagedData = this.bookingsFormated.slice(startIndex, endIndex);
+}
+```
+
+## Editing Bookings
+
+When editing, the form is pre-populated with existing data:
+
+```typescript
+onEdit(book: Booking) {
+  this.router.navigate(['/bookings/edit'], {
+    state: {
+      book: { ...book },
+      method: 'update'
+    }
+  });
+}
+
+changeToUpdateForm(): void {
+  const hasSecondMaterial = !!this.booking?.material2?.material_id && 
+    this.booking.material2.material_id !== 0;
+    
+  this.bookingform.patchValue({
+    matricula_camion: this.booking.matricula_camion,
+    tipo_camion: this.booking?.tipo_camion?.tipo_camion_id,
+    numero_descargas: hasSecondMaterial ? 2 : 1,
+    material1: this.booking?.material1?.material_id,
+    cantidad1: this.booking.cantidad1,
+    muelle: this.booking?.muelle?.muelle_id,
+    inicio: this.booking.inicio,
+    fin: this.booking.fin,
+    // ... more fields
+  });
+}
+```
+
+## Deleting Bookings
+
+Deletion requires confirmation to prevent accidental removal:
+
+```typescript
+onDelete(booking: Booking) {
+  const modalInformation: ConfirmData = {
+    title: 'Eliminación de Reserva',
+    message: `¿Está seguro de que desea eliminar la reserva desde el <strong>${formatDate(booking.inicio)}</strong> hasta el <strong>${formatDate(booking.fin)}</strong>?`
+  };
+
+  const dialogRef = this.dialog.open(ConfirmModalComponent, {
+    data: modalInformation
+  });
+
+  dialogRef.afterClosed().subscribe((result: Boolean) => {
+    if (result === true) {
+      this._bookingService.deleteBooking(booking).subscribe(() => {
+        this.getAllBookings();
+        this.toastr.success('Reserva eliminada correctamente', 'Éxito');
+      });
+    }
+  });
+}
+```
+
+## Document Management
+
+### Viewing Documents
+
+Attached documents can be previewed or downloaded:
+
+```typescript
+getFile(url: string) {
+  this._bookingService.getFile(url).subscribe({
+    next: (response) => {
+      let mimeType = 'application/octet-stream';
+      if (url.endsWith('.pdf')) {
+        mimeType = 'application/pdf';
+      } else if (url.endsWith('.docx')) {
+        mimeType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+      }
+
+      const blob = new Blob([response], { type: mimeType });
+      const fileURL = URL.createObjectURL(blob);
+      
+      // PDF files offer preview option
+      if (url.endsWith('.pdf')) {
+        window.open(fileURL, '_blank');  // Open in new tab
+      } else {
+        // Direct download for other formats
+        const a = document.createElement('a');
+        a.href = fileURL;
+        a.download = fileName;
+        a.click();
+      }
+    }
+  });
+}
+```
+
+### Deleting Documents
+
+Documents can be removed from existing bookings:
+
+```typescript
+deleteFile(file: BookingDocument) {
+  const dialogRef = this.dialog.open(ConfirmModalComponent, {
+    data: {
+      title: 'Eliminación de Documento',
+      message: `¿Está seguro de que desea eliminar el documento ${file.name}?`
+    }
+  });
+
+  dialogRef.afterClosed().subscribe((result: Boolean) => {
+    if (result === true && file.documento_reserva_id) {
+      this._bookingService.deleteFile(file.documento_reserva_id).subscribe();
+    }
+  });
+}
+```
+
+## Printing Bookings
+
+Generate printable booking details with all related information:
+
+```typescript
+onPrint(book: Booking) {
+  forkJoin({
+    materials: this._bookingService.getMaterials(materialsIds),
+    provider: this._bookingService.getProvider(book?.proveedor?.proveedor_id),
+    empresa: this._bookingService.getCompany(book?.empresa_lfycs?.empresa_lfycs_id),
+    Carrier: this._bookingService.getCarrier(book?.transportista?.transportista_id),
+    camion: this._bookingService.getTruck(book?.tipo_camion?.tipo_camion_id),
+  }).subscribe(({ materials, provider, empresa, Carrier, camion }) => {
+    const html = `/* Formatted HTML with booking details */`;
+    const printWindow = window.open('', '_blank');
+    printWindow.document.write(html);
+    printWindow.print();
+  });
+}
+```
+
+<Info>
+  The print format includes company logo, material lists, dock assignment, time slots, and contact information for incident reporting.
+</Info>
+
+## User Role Restrictions
+
+### Provider Users
+
+Providers can only create bookings for their own organization:
+
+```typescript
+if (this.isProveedor && this.currentUser?.instance === 'entidad') {
+  this.bookingform.get('proveedor')?.setValue(this.currentUser.proveedor.proveedor_id);
+  this.bookingform.get('proveedor')?.disable();
+  
+  // Auto-assign "Pendiente" status
+  const pendiente = this.status.find(s => s.nombre.toLowerCase() === 'pendiente');
+  if (pendiente) {
+    this.bookingform.get('estado')?.setValue(pendiente.estado_id);
+    this.bookingform.get('estado')?.disable();
+  }
+}
+```
+
+### Carrier Users
+
+Carriers have similar restrictions:
+
+```typescript
+if (this.isTransportista && this.currentUser?.instance === 'entidad') {
+  this.bookingform.get('transportista')?.setValue(this.currentUser.transportista.transportista_id);
+  this.bookingform.get('transportista')?.disable();
+}
+```
+
+## Validation Rules
+
+<Warning>
+  The following validations must pass before booking creation:
+  
+  - Truck type and at least one material must be selected
+  - Quantities must be within the configured weight range
+  - For dual deliveries, materials must be different
+  - Time slot must be available (validated by calendar modal)
+  - All required fields must be filled
+</Warning>
+
+## Related Features
+
+- [Calendar](/features/calendar) - Visual scheduling interface
+- [Docks](/features/docks) - Dock availability and configuration
+- [Materials](/features/materials) - Material management and restrictions

@@ -1,0 +1,399 @@
+---
+title: 'Dock Management'
+description: 'Configure loading docks (muelles), schedules, and capacity management'
+icon: 'warehouse'
+---
+
+## Overview
+
+Docks (muelles) are the physical loading/unloading locations where trucks deliver materials. Each dock has its own schedule, color coding for calendar display, and can be assigned to specific companies or carriers.
+
+## Dock Data Model
+
+Docks are defined with relational data linking to schedules and companies:
+
+```typescript
+export interface Muelle {
+  muelle_id: number,
+  color: string,
+  descripcion: string,
+  nombre: string,
+
+  // Relation to company/carrier
+  empresa: Carrier,
+  empresa_id: number,
+
+  horarios: HorarioMuelle[],
+
+  // Formatted display fields
+  abierto_festivosFormated?: string,
+  estadoFormated?: string
+}
+```
+
+### Schedule Model
+
+Each dock has multiple schedule entries for different days:
+
+```typescript
+export interface HorarioMuelle {
+  horarios_muelle_id: number,
+  muelle_id: number,
+  dia_semana: number,  // 1=Monday, 7=Sunday
+  inicio: Time,
+  fin: Time
+}
+```
+
+## Routes
+
+```typescript
+// Dock management
+{ path: 'muelles', component: MuellePageComponent },
+{ path: 'muelles/add', component: MuelleAddUpdateComponent },
+{ path: 'muelles/edit', component: MuelleAddUpdateComponent },
+
+// Timing configuration
+{ path: 'muelles/timing', component: TimingMuellePageComponent },
+{ path: 'muelles/timing/add', component: TimingMuelleAddUpdateComponent },
+{ path: 'muelles/timing/edit', component: TimingMuelleAddUpdateComponent },
+
+// Lock management
+{ path: 'lock/muelles', component: LockMuellePageComponent },
+{ path: 'lock/muelles/add', component: LockMuelleAddUpdateComponent },
+{ path: 'lock/muelles/edit', component: LockMuelleAddUpdateComponent },
+```
+
+## Viewing Docks
+
+The dock list displays key information in a table format:
+
+```typescript
+columns = [
+  { key: 'nombre', label: 'Nombre Muelle' },
+  { key: 'descripcion', label: 'Descripción' },
+  { key: 'color', label: 'Color Calendario' },
+  { key: 'empresa_lfycs.nombre', label: 'Empresa' }
+];
+
+getMuelles(){
+  this._muellePageService.getMuelles().subscribe({
+    next: (muelles: Muelle[]) => {
+      this.muelles = muelles.map((muelle) => {
+        return muelle;
+      });
+      this.isLoading = false;
+    },
+    error: err => {
+      console.error('Error getting muelle ' + err);
+      this.isLoading = false;
+    }
+  })
+}
+```
+
+## Creating and Editing Docks
+
+<Accordion title="Basic Dock Configuration">
+  
+### Required Fields
+
+<ParamField path="nombre" type="string" required>
+  Unique dock name/identifier (e.g., "Muelle 1", "Dock A")
+</ParamField>
+
+<ParamField path="descripcion" type="string">
+  Description of the dock's purpose or characteristics
+</ParamField>
+
+<ParamField path="color" type="string" required>
+  Hex color code for calendar display (e.g., "#3498db")
+</ParamField>
+
+<ParamField path="empresa_id" type="number" required>
+  Associated company or carrier ID
+</ParamField>
+
+### Implementation
+
+```typescript
+onSubmit(muelle: Muelle) {
+  this.isLoading = true;
+
+  let request: Observable<any>;
+
+  if (this.method === 'post') {
+    request = this.__muelleAddUpdateService.storeMuelle(muelle);
+  } else {
+    if (!this.initialMuelleData?.muelle_id) return;
+    request = this.__muelleAddUpdateService.updateMuelle(
+      muelle, 
+      this.initialMuelleData?.muelle_id
+    );
+  }
+
+  request.subscribe({
+    next: () => {
+      this.router.navigate(['muelles']);
+      this.toastr.success('Muelle modificado correctamente', 'Éxito');
+      this.isLoading = false;
+    },
+    error: (err) => {
+      if (err.error.message.includes('nombre muelle')) {
+        this.toastr.error('El nombre del muelle ya está en uso', 'Error');
+      } else if(err.error.message.includes('empresa lfycs')) {
+        this.toastr.error('El campo empresa no puede estar vacio', 'Error');
+      }
+      this.isLoading = false;
+    }
+  })
+}
+```
+
+</Accordion>
+
+<Accordion title="Timing Configuration">
+
+## Schedule Management
+
+Docks can have different operating hours for each day of the week. The timing configuration allows setting:
+
+- Opening time (inicio)
+- Closing time (fin)
+- Day of week (1-7, where 1 = Monday)
+
+### Multi-Day Configuration
+
+A single dock can have multiple schedule entries:
+
+```typescript
+// Example dock with different hours per day
+horarios: [
+  { dia_semana: 1, inicio: '08:00:00', fin: '17:00:00' }, // Monday
+  { dia_semana: 2, inicio: '08:00:00', fin: '17:00:00' }, // Tuesday
+  { dia_semana: 3, inicio: '08:00:00', fin: '17:00:00' }, // Wednesday
+  { dia_semana: 4, inicio: '08:00:00', fin: '17:00:00' }, // Thursday
+  { dia_semana: 5, inicio: '08:00:00', fin: '15:00:00' }, // Friday (shorter)
+  // Weekends closed
+]
+```
+
+### Calendar Integration
+
+These schedules automatically adjust the calendar's business hours:
+
+```typescript
+private getGlobalDayRange(numDia: number) {
+  const horariosDia = this.muelles
+    .filter((m) => this.selectedMuelles.includes(m.muelle_id))
+    .flatMap((m) => m.horarios || [])
+    .filter((h) => Number(h.dia_semana) === numDia);
+
+  if (!horariosDia.length) {
+    return { start: '07:00:00', end: '19:30:00' }; // fallback
+  }
+
+  const start = horariosDia.reduce(
+    (min, h) => (h.inicio < min ? h.inicio : min),
+    horariosDia[0].inicio
+  );
+
+  const end = horariosDia.reduce(
+    (max, h) => (h.fin > max ? h.fin : max),
+    horariosDia[0].fin
+  );
+
+  return { start, end };
+}
+```
+
+<Info>
+  When multiple docks are selected in the calendar, the visible time range automatically expands to show the earliest opening and latest closing time across all docks.
+</Info>
+
+</Accordion>
+
+<Accordion title="Lock Functionality (Bloqueo)">
+
+## Dock Locking
+
+Docks can be temporarily locked to prevent new bookings. This is useful for:
+
+- Maintenance periods
+- Capacity restrictions
+- Temporary closures
+- Special events
+
+The lock system is managed through dedicated routes:
+
+```typescript
+{ path: 'lock/muelles', component: LockMuellePageComponent },
+{ path: 'lock/muelles/add', component: LockMuelleAddUpdateComponent },
+{ path: 'lock/muelles/edit', component: LockMuelleAddUpdateComponent },
+```
+
+### Lock Properties
+
+When creating a dock lock:
+
+<ParamField path="muelle_id" type="number" required>
+  The dock to be locked
+</ParamField>
+
+<ParamField path="inicio" type="datetime" required>
+  Start date and time of the lock period
+</ParamField>
+
+<ParamField path="fin" type="datetime" required>
+  End date and time of the lock period
+</ParamField>
+
+<ParamField path="motivo" type="string">
+  Reason for the lock (e.g., "Maintenance", "Holiday")
+</ParamField>
+
+### Lock Validation
+
+The system prevents booking creation during locked periods:
+
+- Calendar shows locked periods as unavailable
+- Booking form validates against lock periods
+- Existing bookings are preserved but no new ones can be created
+
+<Warning>
+  Dock locks only prevent NEW bookings. Existing reservations during the lock period are not automatically cancelled and must be handled manually.
+</Warning>
+
+</Accordion>
+
+## Deleting Docks
+
+Dock deletion is actually a deactivation to preserve historical data:
+
+```typescript
+onDelete(muelle: Muelle) {
+  this.isLoading = true;
+  this._muellePageService.deleteMuelles(muelle).subscribe({
+    next: () => {
+      this.loadDefaultData();
+      this.toastr.success('Muelle desactivado correctamente', 'Éxito');
+      this.isLoading = false;
+    },
+    error: err => {
+      if (err.error.id === 1) {
+        this.toastr.error(err.error.message, 'Error');
+      } else  {
+        console.error('Error getting muelle ', err);
+      }
+      this.isLoading = false;
+    }
+  });
+}
+```
+
+<Info>
+  The system prevents deletion of docks that have active bookings or are referenced in historical data.
+</Info>
+
+## Color Coding
+
+Dock colors are used throughout the application for visual identification:
+
+### Calendar Display
+
+```typescript
+return {
+  title,
+  start: inicio,
+  end: fin,
+  backgroundColor: muelle?.color,  // Dock-specific color
+  extendedProps: b
+};
+```
+
+### Color Selection Best Practices
+
+- Use distinct, high-contrast colors for easy differentiation
+- Avoid similar shades that may be confused
+- Consider color-blind friendly palettes
+- Document color meanings if using color-coded categories
+
+## Dock Filtering in Calendar
+
+Users can show/hide specific docks in the calendar view:
+
+```typescript
+toggleMuelleSelection(muelleId: number) {
+  if (this.selectedMuelles.includes(muelleId)) {
+    this.selectedMuelles = this.selectedMuelles.filter(
+      (id) => id !== muelleId
+    );
+  } else {
+    this.selectedMuelles.push(muelleId);
+  }
+  this.filterEventsBySelectedMuelles();
+  this.updateBusinessHours();
+}
+
+isMuelleSelected(muelleId: number): boolean {
+  return this.selectedMuelles.includes(muelleId);
+}
+```
+
+This allows focusing on specific docks without visual clutter from others.
+
+## Dock Assignment to Materials
+
+Docks are related to materials through configuration:
+
+```typescript
+export interface Material {
+  material_id: number,
+  codigo_sap: string,
+  nombre: string,
+  
+  muelles?: Muelle[],  // Allowed docks for this material
+  tipo_camiones?: TipoCamion[],
+}
+```
+
+When creating a booking, only docks compatible with the selected material are available:
+
+```typescript
+private actualizarCamionesYMuelles(materialId: number): void {
+  const material = this.materials.find(
+    (m) => m.material_id === Number(materialId)
+  );
+
+  if (material && material.tipo_camiones && material.muelles) {
+    this.itemsDisponible = {
+      camiones: material.tipo_camiones,
+      muelles: material.muelles,  // Filtered docks
+    };
+  }
+}
+```
+
+## Truck Type Restrictions
+
+Some truck types may block multiple docks simultaneously:
+
+```typescript
+export interface TipoCamion {
+  tipo_camion_id: number,
+  nombre: string,
+  descripcion: string,
+  tiempo_descarga_1: number,
+  bloqueo_muelles: boolean,  // If true, blocks adjacent docks
+}
+```
+
+<Warning>
+  Large truck types with `bloqueo_muelles: true` may block adjacent docks during their booking period. Consider this when configuring dock layouts and schedules.
+</Warning>
+
+## Related Features
+
+- [Calendar](/features/calendar) - Visual dock schedule display
+- [Bookings](/features/bookings) - Dock assignment in reservations
+- [Materials](/features/materials) - Material-dock compatibility

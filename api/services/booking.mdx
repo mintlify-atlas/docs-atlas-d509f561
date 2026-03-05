@@ -1,0 +1,688 @@
+---
+title: 'Booking Service'
+description: 'Service for managing truck booking reservations and related data'
+icon: 'calendar-check'
+---
+
+## Overview
+
+The booking services handle all CRUD operations for truck reservations ("reservas"), including managing associated data like materials, providers, carriers, and documents.
+
+- **ReservaService**: Core service for booking operations
+- **BookingAddUpdateService**: Service for creating and updating bookings with related data
+
+---
+
+## ReservaService
+
+Main service for retrieving and managing bookings.
+
+**Location**: `src/app/pages/booking-page/reserva.service.ts`
+
+### Methods
+
+#### getAllBookings()
+
+Retrieves all bookings from the system.
+
+<ResponseField name="return" type="Observable<any>">
+  Observable that emits an array of all bookings
+</ResponseField>
+
+```typescript
+getAllBookings(): Observable<any> {
+  return this.http.get(`${environment.apiBaseUrl}/reserva`);
+}
+```
+
+**Endpoint**: `GET /reserva`
+
+**Usage Example**:
+```typescript
+this.reservaService.getAllBookings().subscribe({
+  next: (bookings) => {
+    console.log('All bookings:', bookings);
+    this.bookings = bookings;
+  },
+  error: (err) => console.error('Error fetching bookings:', err)
+});
+```
+
+---
+
+#### deleteBooking()
+
+Deletes a specific booking from the system.
+
+<ParamField path="booking" type="Booking" required>
+  The booking object to delete (must contain `reserva_id`)
+</ParamField>
+
+<ResponseField name="return" type="Observable<any>">
+  Observable that completes when deletion is successful
+</ResponseField>
+
+```typescript
+deleteBooking(booking: Booking): Observable<any> {
+  return this.http.delete(`${environment.apiBaseUrl}/reserva/${booking.reserva_id}`);
+}
+```
+
+**Endpoint**: `DELETE /reserva/{id}`
+
+**Usage Example**:
+```typescript
+deleteBooking(booking: Booking) {
+  if (confirm('Are you sure you want to delete this booking?')) {
+    this.reservaService.deleteBooking(booking).subscribe({
+      next: () => {
+        console.log('Booking deleted successfully');
+        this.refreshBookingList();
+      },
+      error: (err) => console.error('Error deleting booking:', err)
+    });
+  }
+}
+```
+
+---
+
+#### getFile()
+
+Downloads a file associated with a booking.
+
+<ParamField path="path" type="string" required>
+  The file path on the server
+</ParamField>
+
+<ResponseField name="return" type="Observable<Blob>">
+  Observable that emits the file as a Blob for download
+</ResponseField>
+
+```typescript
+getFile(path: string): Observable<Blob> {
+  return this.http.get(`${environment.apiBaseUrl}/getFile/${encodeURIComponent(path)}`, { responseType: 'blob' });
+}
+```
+
+**Endpoint**: `GET /getFile/{path}`
+
+**Usage Example**:
+```typescript
+downloadFile(filePath: string, fileName: string) {
+  this.reservaService.getFile(filePath).subscribe({
+    next: (blob) => {
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = fileName;
+      link.click();
+      window.URL.revokeObjectURL(url);
+    },
+    error: (err) => console.error('Error downloading file:', err)
+  });
+}
+```
+
+---
+
+#### getFileName()
+
+Retrieves file metadata by URL.
+
+<ParamField path="url" type="string" required>
+  The file URL or identifier
+</ParamField>
+
+<ResponseField name="return" type="Observable<any>">
+  Observable that emits file metadata
+</ResponseField>
+
+```typescript
+getFileName(url: string): Observable<any> {
+  return this.http.get(`${environment.apiBaseUrl}/file/name/${url}`);
+}
+```
+
+**Endpoint**: `GET /file/name/{url}`
+
+---
+
+#### getProvider()
+
+Retrieves details for a specific provider.
+
+<ParamField path="provider_id" type="number" required>
+  The provider's unique identifier
+</ParamField>
+
+<ResponseField name="return" type="Observable<any>">
+  Observable that emits provider details
+</ResponseField>
+
+```typescript
+getProvider(provider_id: number): Observable<any> {
+  return this.http.get(`${environment.apiBaseUrl}/proveedores/${provider_id}`);
+}
+```
+
+**Endpoint**: `GET /proveedores/{id}`
+
+---
+
+#### getMaterials()
+
+Retrieves material details for up to 2 materials.
+
+<ParamField path="materials" type="number[]" required>
+  Array of material IDs (maximum 2)
+</ParamField>
+
+<ResponseField name="return" type="Observable<any>">
+  Observable that emits material details
+</ResponseField>
+
+```typescript
+getMaterials(materials: number[]): Observable<any> {
+  let params = new HttpParams();
+  if (materials.length > 0) {
+    params = params.set('id1', materials[0]);
+  }
+  if (materials.length > 1) {
+    params = params.set('id2', materials[1]);
+  }
+  return this.http.get(`${environment.apiBaseUrl}/materiales`, { params });
+}
+```
+
+**Endpoint**: `GET /materiales?id1={id1}&id2={id2}`
+
+**Usage Example**:
+```typescript
+loadMaterialsForBooking(booking: Booking) {
+  const materialIds = [booking.material1_id];
+  if (booking.material2_id) {
+    materialIds.push(booking.material2_id);
+  }
+  
+  this.reservaService.getMaterials(materialIds).subscribe({
+    next: (materials) => {
+      console.log('Materials:', materials);
+    }
+  });
+}
+```
+
+---
+
+#### getCompany()
+
+Retrieves company details.
+
+<ParamField path="company_id" type="number" required>
+  The company's unique identifier
+</ParamField>
+
+<ResponseField name="return" type="Observable<any>">
+  Observable that emits company details
+</ResponseField>
+
+```typescript
+getCompany(company_id: number): Observable<any> {
+  return this.http.get(`${environment.apiBaseUrl}/empresas/${company_id}`);
+}
+```
+
+**Endpoint**: `GET /empresas/{id}`
+
+---
+
+#### getTruck()
+
+Retrieves truck type details.
+
+<ParamField path="truck_id" type="number" required>
+  The truck type's unique identifier
+</ParamField>
+
+<ResponseField name="return" type="Observable<any>">
+  Observable that emits truck type details
+</ResponseField>
+
+```typescript
+getTruck(truck_id: number): Observable<any> {
+  return this.http.get(`${environment.apiBaseUrl}/tipocamiones/${truck_id}`);
+}
+```
+
+**Endpoint**: `GET /tipocamiones/{id}`
+
+---
+
+#### getCarrier()
+
+Retrieves carrier/transporter details.
+
+<ParamField path="transportista_id" type="number" required>
+  The carrier's unique identifier
+</ParamField>
+
+<ResponseField name="return" type="Observable<any>">
+  Observable that emits carrier details
+</ResponseField>
+
+```typescript
+getCarrier(transportista_id: number): Observable<any> {
+  return this.http.get(`${environment.apiBaseUrl}/transportistas/${transportista_id}`);
+}
+```
+
+**Endpoint**: `GET /transportistas/{id}`
+
+---
+
+## BookingAddUpdateService
+
+Service for creating and updating bookings with all related data.
+
+**Location**: `src/app/pages/booking-page/reserva-add-update/reserva-add-udpdate.service.ts`
+
+### Methods
+
+#### getAllTrucks()
+
+Retrieves all available truck types.
+
+<ResponseField name="return" type="Observable<any>">
+  Observable that emits an array of all truck types
+</ResponseField>
+
+```typescript
+getAllTrucks(): Observable<any> {
+  return this.http.get(`${environment.apiBaseUrl}/tipocamiones`);
+}
+```
+
+**Endpoint**: `GET /tipocamiones`
+
+---
+
+#### getAllMaterials()
+
+Retrieves all available materials.
+
+<ResponseField name="return" type="Observable<any>">
+  Observable that emits an array of all materials
+</ResponseField>
+
+```typescript
+getAllMaterials(): Observable<any> {
+  return this.http.get(`${environment.apiBaseUrl}/materiales`);
+}
+```
+
+**Endpoint**: `GET /materiales`
+
+---
+
+#### getStatus()
+
+Retrieves all booking status options.
+
+<ResponseField name="return" type="Observable<any>">
+  Observable that emits an array of status options
+</ResponseField>
+
+```typescript
+getStatus(): Observable<any>{
+  return this.http.get(`${environment.apiBaseUrl}/status`);
+}
+```
+
+**Endpoint**: `GET /status`
+
+---
+
+#### getProvider()
+
+Retrieves all providers.
+
+<ResponseField name="return" type="Observable<any>">
+  Observable that emits an array of all providers
+</ResponseField>
+
+```typescript
+getProvider(): Observable<any>{
+  return this.http.get(`${environment.apiBaseUrl}/proveedores`);
+}
+```
+
+**Endpoint**: `GET /proveedores`
+
+---
+
+#### getTransportistas()
+
+Retrieves all carriers/transporters.
+
+<ResponseField name="return" type="Observable<any>">
+  Observable that emits an array of all carriers
+</ResponseField>
+
+```typescript
+getTransportistas(): Observable<any>{
+  return this.http.get(`${environment.apiBaseUrl}/transportistas`);
+}
+```
+
+**Endpoint**: `GET /transportistas`
+
+---
+
+#### createBooking()
+
+Creates a new booking in the system.
+
+<ParamField path="booking" type="any" required>
+  The booking object containing all required fields
+</ParamField>
+
+<ResponseField name="return" type="Observable<any>">
+  Observable that emits the created booking with its assigned ID
+</ResponseField>
+
+```typescript
+createBooking(booking: any): Observable<any> {
+  console.log('Booking to store', booking);
+  return this.http.post(`${environment.apiBaseUrl}/reserva`,booking);
+}
+```
+
+**Endpoint**: `POST /reserva`
+
+**Usage Example**:
+```typescript
+saveNewBooking() {
+  const newBooking = {
+    empresa_lfycs_id: 1,
+    tipo_camion_id: 2,
+    material1_id: 5,
+    material2_id: null,
+    proveedor_id: 10,
+    transportista_id: 3,
+    muelle_id: 1,
+    estado_id: 1,
+    cantidad1: 1000,
+    pedido1: 'PED-2024-001',
+    matricula_camion: 'ABC-1234',
+    inicio: '2024-03-15T08:00:00',
+    fin: '2024-03-15T10:00:00',
+    duracion: 120,
+    aduana: false,
+    notas: 'Delivery notes here'
+  };
+
+  this.bookingService.createBooking(newBooking).subscribe({
+    next: (created) => {
+      console.log('Booking created with ID:', created.reserva_id);
+      this.router.navigate(['/bookings']);
+    },
+    error: (err) => console.error('Error creating booking:', err)
+  });
+}
+```
+
+---
+
+#### updateBooking()
+
+Updates an existing booking. Uses FormData to support file uploads.
+
+<ParamField path="formData" type="FormData" required>
+  FormData object containing booking fields (must include `reserva_id`)
+</ParamField>
+
+<ResponseField name="return" type="Observable<any>">
+  Observable that emits the updated booking
+</ResponseField>
+
+```typescript
+updateBooking(formData: FormData): Observable<any> {
+  return this.http.post(`${environment.apiBaseUrl}/reserva/${formData.get('reserva_id')}`, formData);
+}
+```
+
+**Endpoint**: `POST /reserva/{id}`
+
+**Usage Example**:
+```typescript
+updateExistingBooking(bookingId: number, updates: any, files?: File[]) {
+  const formData = new FormData();
+  formData.append('reserva_id', bookingId.toString());
+  
+  // Add updated fields
+  Object.keys(updates).forEach(key => {
+    formData.append(key, updates[key]);
+  });
+  
+  // Add files if any
+  if (files) {
+    files.forEach((file, index) => {
+      formData.append(`file_${index}`, file);
+    });
+  }
+
+  this.bookingService.updateBooking(formData).subscribe({
+    next: (updated) => {
+      console.log('Booking updated:', updated);
+    },
+    error: (err) => console.error('Error updating booking:', err)
+  });
+}
+```
+
+---
+
+#### deleteFile()
+
+Deletes a document associated with a booking.
+
+<ParamField path="document_booking_id" type="number" required>
+  The document ID to delete
+</ParamField>
+
+<ResponseField name="return" type="Observable<any>">
+  Observable that completes when deletion is successful
+</ResponseField>
+
+```typescript
+deleteFile(document_booking_id: number): Observable<any> {
+  return this.http.delete(`${environment.apiBaseUrl}/file/name/${document_booking_id}`);
+}
+```
+
+**Endpoint**: `DELETE /file/name/{id}`
+
+---
+
+#### getWeightRange()
+
+Retrieves configured weight range limits (min/max kg).
+
+<ResponseField name="return" type="Observable<any>">
+  Observable that emits configuration values for `min_kg` and `max_kg`
+</ResponseField>
+
+```typescript
+getWeightRange(): Observable<any> {
+  const params = new HttpParams()
+    .append('keys[]', 'min_kg')
+    .append('keys[]', 'max_kg');
+  
+  return this.http.get(`${environment.apiBaseUrl}/config/claves`, { params });
+}
+```
+
+**Endpoint**: `GET /config/claves?keys[]=min_kg&keys[]=max_kg`
+
+**Usage Example**:
+```typescript
+loadWeightConfiguration() {
+  this.bookingService.getWeightRange().subscribe({
+    next: (config) => {
+      this.minWeight = config.min_kg;
+      this.maxWeight = config.max_kg;
+      console.log(`Weight range: ${this.minWeight} - ${this.maxWeight} kg`);
+    }
+  });
+}
+```
+
+---
+
+## Booking Data Model
+
+The complete `Booking` interface structure:
+
+```typescript
+export interface Booking {
+  reserva_id: number;
+
+  empresa_lfycs?: Company;
+  empresa_lfycs_id: number;
+
+  tipo_camion_id: number;
+  tipo_camion?: TipoCamion;
+
+  material1_id: number;
+  material1?: Material;
+
+  material2_id?: number | null;
+  material2?: Material | null;
+
+  proveedor_id: number;
+  proveedor?: Provider;
+
+  transportista_id: number;
+  transportista?: Carrier;
+
+  muelle_id: number;
+  muelle?: Muelle;
+
+  estado_id: number;
+  estado?: Status;
+
+  cantidad1: number;
+  cantidad2?: number;
+  pedido1: string;
+  pedido2?: string | null;
+  matricula_camion: string;
+
+  inicio: string;  // ISO datetime (e.g., "2025-11-07T08:00:00Z")
+  fin: string;
+  duracion: number;
+
+  telefono?: string | null;
+  aduana: boolean;
+  notas?: string | null;
+
+  documentos?: BookingDocument[];
+
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface BookingDocument {
+  documento_reserva_id?: number;
+  reserva_id?: number;
+  url?: string;
+  name: string;
+}
+```
+
+---
+
+## Complete Booking Workflow
+
+### Creating a New Booking
+
+```typescript
+import { BookingAddUpdateService } from './reserva-add-update.service';
+import { ReservaService } from './reserva.service';
+
+export class BookingFormComponent implements OnInit {
+  trucks: any[] = [];
+  materials: any[] = [];
+  providers: any[] = [];
+  carriers: any[] = [];
+  statuses: any[] = [];
+
+  constructor(
+    private bookingService: BookingAddUpdateService,
+    private reservaService: ReservaService
+  ) {}
+
+  ngOnInit() {
+    // Load all dropdown options
+    this.loadFormData();
+  }
+
+  loadFormData() {
+    forkJoin({
+      trucks: this.bookingService.getAllTrucks(),
+      materials: this.bookingService.getAllMaterials(),
+      providers: this.bookingService.getProvider(),
+      carriers: this.bookingService.getTransportistas(),
+      statuses: this.bookingService.getStatus()
+    }).subscribe(results => {
+      this.trucks = results.trucks;
+      this.materials = results.materials;
+      this.providers = results.providers;
+      this.carriers = results.carriers;
+      this.statuses = results.statuses;
+    });
+  }
+
+  submitBooking(bookingData: any) {
+    this.bookingService.createBooking(bookingData).subscribe({
+      next: (created) => {
+        console.log('Booking created successfully:', created);
+        // Navigate to booking list or detail view
+      },
+      error: (err) => {
+        console.error('Failed to create booking:', err);
+      }
+    });
+  }
+}
+```
+
+### Updating a Booking with Files
+
+```typescript
+updateBookingWithDocuments(bookingId: number, data: any, files: File[]) {
+  const formData = new FormData();
+  formData.append('reserva_id', bookingId.toString());
+  
+  // Add all booking fields
+  Object.keys(data).forEach(key => {
+    if (data[key] !== null && data[key] !== undefined) {
+      formData.append(key, data[key]);
+    }
+  });
+  
+  // Add uploaded files
+  files.forEach((file, index) => {
+    formData.append(`documento_${index}`, file, file.name);
+  });
+
+  this.bookingService.updateBooking(formData).subscribe({
+    next: (updated) => {
+      console.log('Booking updated with documents:', updated);
+    },
+    error: (err) => {
+      console.error('Error updating booking:', err);
+    }
+  });
+}
+```
