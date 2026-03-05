@@ -1,0 +1,99 @@
+{
+  "projectType": "saas",
+  "projectName": "Reserva Camions",
+  "projectDescription": "Truck booking and dock management system for La Farga material delivery scheduling",
+  "theme": "mint",
+  "primaryColor": "#3cbcab",
+  "lightColor": "#349b8b",
+  "darkColor": "#949494",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "authentication"
+            ]
+          },
+          {
+            "group": "Core Features",
+            "pages": [
+              "features/bookings",
+              "features/calendar",
+              "features/docks",
+              "features/materials"
+            ]
+          },
+          {
+            "group": "Administration",
+            "pages": [
+              "admin/users",
+              "admin/providers",
+              "admin/carriers",
+              "admin/restrictions"
+            ]
+          },
+          {
+            "group": "Configuration",
+            "pages": [
+              "config/truck-types",
+              "config/weight-ranges",
+              "config/status",
+              "config/internationalization"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Models",
+            "pages": [
+              "api/models/booking",
+              "api/models/dock",
+              "api/models/material",
+              "api/models/provider"
+            ]
+          },
+          {
+            "group": "Services",
+            "pages": [
+              "api/services/auth",
+              "api/services/booking",
+              "api/services/calendar"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Calendar-based booking system with FullCalendar integration",
+    "Multi-dock scheduling and management",
+    "Material tracking with restrictions",
+    "Provider and carrier management",
+    "Role-based access control",
+    "Multilingual support (ES, EN, CA, FR)",
+    "Truck type and weight configuration",
+    "Real-time booking validation",
+    "Export and reporting capabilities"
+  ],
+  "publicApiSurface": [
+    "/calendar - Calendar view",
+    "/bookings - Booking management",
+    "/provider - Provider management",
+    "/transportista - Carrier management",
+    "/materials - Material management",
+    "/muelles - Dock management",
+    "/users - User management",
+    "/restrictions - Restriction rules",
+    "/report - Reporting and exports",
+    "AuthGuard - Authentication guard",
+    "AuthService - Authentication service"
+  ]
+}
