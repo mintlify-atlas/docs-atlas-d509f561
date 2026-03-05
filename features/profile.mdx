@@ -1,0 +1,171 @@
+---
+title: "Profile Management"
+description: "Manage your user profile and account settings"
+---
+
+## Overview
+
+The Profile page allows internal users (administrators, dock managers) to view and update their personal account information. This includes contact details, authentication credentials, and notification preferences.
+
+<Note>
+Profile management is only available for internal users (`Profile` type). External users (providers and carriers) manage their accounts through their respective entity settings.
+</Note>
+
+## Accessing Your Profile
+
+Navigate to the profile page via:
+- **Route**: `/profile`
+- **Navigation**: Available from the main menu for authenticated users
+
+## Profile Information
+
+The profile form includes the following editable fields:
+
+<ParamField path="name" type="string" required>
+  User's full name (minimum 2 characters)
+</ParamField>
+
+<ParamField path="email" type="string" required>
+  Email address for login and notifications (must be valid email format)
+</ParamField>
+
+<ParamField path="pin" type="string" required>
+  PIN code for additional security (4-6 digits)
+</ParamField>
+
+<ParamField path="tel1" type="string" required>
+  Primary phone number (must be 9 digits)
+</ParamField>
+
+<ParamField path="password" type="string" required>
+  Account password (minimum 6 characters)
+</ParamField>
+
+## Updating Your Profile
+
+<Steps>
+  <Step title="Navigate to Profile Page">
+    Access your profile from the main navigation menu or by visiting `/profile`
+  </Step>
+
+  <Step title="Edit Your Information">
+    Update any of the editable fields in the profile form. All fields are validated in real-time.
+  </Step>
+
+  <Step title="Save Changes">
+    Click the update button to save your changes. The system will validate all fields before submitting.
+  </Step>
+
+  <Step title="Confirmation">
+    Upon successful update, you'll receive a confirmation message. Changes take effect immediately.
+  </Step>
+</Steps>
+
+## Data Model
+
+The profile uses the `Profile` interface from the user model:
+
+```typescript profile-page.component.ts:37-44
+this.user = {
+  nombre: this.form.value.name,
+  username: 'prova',
+  apellidos:'asa',
+  email: this.form.value.email,
+  contraseña: this.form.value.password,
+  tel1: this.form.value.tel1
+}
+```
+
+## Validation Rules
+
+<Accordion title="Name Validation">
+  - Required field
+  - Minimum length: 2 characters
+  - May include spaces and special characters
+</Accordion>
+
+<Accordion title="Email Validation">
+  - Required field
+  - Must be valid email format (contains @ and domain)
+  - Used for authentication and notifications
+</Accordion>
+
+<Accordion title="PIN Validation">
+  - Required field
+  - Must be 4-6 digits
+  - Used for additional security verification
+</Accordion>
+
+<Accordion title="Phone Validation">
+  - Required field
+  - Must be exactly 9 digits
+  - No spaces or special characters allowed
+</Accordion>
+
+<Accordion title="Password Validation">
+  - Required field
+  - Minimum length: 6 characters
+  - Consider using a strong password with mixed characters
+</Accordion>
+
+## Service Implementation
+
+The profile update functionality is handled by the `ProfilePageService`:
+
+```typescript profile-page.service.ts:15-17
+updateProfile(user: Profile): Observable<any> {
+  return this.http.put(`${environment.apiBaseUrl}/users/${user.id}`,user);
+}
+```
+
+<Info>
+Profile updates are sent to the backend API endpoint `/users/{id}` via HTTP PUT request.
+</Info>
+
+## Best Practices
+
+<CardGroup cols={2}>
+  <Card title="Password Security" icon="lock">
+    Use strong passwords with a mix of letters, numbers, and special characters
+  </Card>
+  <Card title="Email Accuracy" icon="envelope">
+    Ensure your email is correct to receive important notifications
+  </Card>
+  <Card title="Phone Contact" icon="phone">
+    Keep your phone number updated for urgent communications
+  </Card>
+  <Card title="Regular Updates" icon="arrows-rotate">
+    Review and update your profile information periodically
+  </Card>
+</CardGroup>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Unable to save changes">
+    Ensure all fields meet validation requirements. Check for:
+    - Valid email format
+    - Phone number with exactly 9 digits
+    - PIN between 4-6 digits
+    - Password at least 6 characters
+  </Accordion>
+
+  <Accordion title="Email already in use">
+    Each email address must be unique in the system. If you receive this error, the email is already associated with another account.
+  </Accordion>
+
+  <Accordion title="Changes not appearing">
+    After updating your profile, refresh the page to see the latest information. Some changes may require re-authentication.
+  </Accordion>
+</AccordionGroup>
+
+## Related Pages
+
+<CardGroup cols={2}>
+  <Card title="User Management" icon="users" href="/admin/users">
+    Administrators can manage all user accounts
+  </Card>
+  <Card title="Authentication" icon="shield-check" href="/authentication">
+    Learn about the authentication system
+  </Card>
+</CardGroup>

@@ -1,0 +1,222 @@
+---
+title: "Reports and Exports"
+description: "Generate and download booking reports for analysis and record-keeping"
+---
+
+## Overview
+
+The Reports feature allows administrators and authorized users to generate comprehensive booking reports for specified date ranges. Reports are exported as CSV files for easy analysis in spreadsheet applications.
+
+<Info>
+Reports include all booking data within the selected date range, making it easy to track operations, analyze trends, and maintain records for compliance.
+</Info>
+
+## Accessing Reports
+
+Navigate to the reports page via:
+- **Route**: `/report`
+- **Access Level**: Available to authenticated internal users with reporting permissions
+
+## Generating a Report
+
+<Steps>
+  <Step title="Select Start Date">
+    Choose the beginning date for your report period using the date picker. Click the calendar icon to open the date selector.
+  </Step>
+
+  <Step title="Select End Date">
+    Choose the ending date for your report period. The end date must be after or equal to the start date.
+  </Step>
+
+  <Step title="Generate Report">
+    Click the "Generate Report" button to request the data from the server.
+  </Step>
+
+  <Step title="Download CSV File">
+    The report will automatically download as a CSV file named `informe_reservas.csv`. The download starts immediately after the server processes your request.
+  </Step>
+</Steps>
+
+## Report Contents
+
+The CSV export includes comprehensive booking information:
+
+<AccordionGroup>
+  <Accordion title="Booking Details">
+    - Booking ID and confirmation number
+    - Start time and end time
+    - Booking status
+    - Creation and modification timestamps
+  </Accordion>
+
+  <Accordion title="Provider and Carrier Information">
+    - Provider name and contact
+    - Carrier (transportista) details
+    - Company affiliation
+    - Contact information
+  </Accordion>
+
+  <Accordion title="Material and Dock Data">
+    - Material type and SAP code
+    - Primary and secondary materials (if applicable)
+    - Assigned dock (muelle)
+    - Quantity delivered
+  </Accordion>
+
+  <Accordion title="Vehicle Information">
+    - Primary truck type and license plate
+    - Secondary truck (if dual delivery)
+    - Weight range category
+  </Accordion>
+
+  <Accordion title="Documentation">
+    - Purchase order number (pedido)
+    - Attached document references
+    - Special notes or observations
+  </Accordion>
+</AccordionGroup>
+
+## Report Service
+
+The report generation is handled by the `ReportService`:
+
+```typescript report.service.ts:16-18
+getReport(from: Date, to: Date): Observable<any>{
+  return this.http.post(`${environment.apiBaseUrl}/report`, {from, to}, { responseType: 'blob' });
+}
+```
+
+The service sends a POST request to `/report` endpoint with the date range and receives a binary blob (CSV file) in response.
+
+## Component Implementation
+
+The report generation flow is implemented in the `ReportComponent`:
+
+```typescript report.component.ts:30-53
+generateReport(): void {
+  if (this.from && this.to) {
+    console.log('Generating report from', this.from, 'to', this.to);
+    this.toastr.success('Generando informe', 'Éxito');
+    this._reportService.getReport(this.from, this.to).subscribe({
+      next: (report) => {
+        console.log('Report data:', report);
+        const url = window.URL.createObjectURL(report);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'informe_reservas.csv';
+        a.click();
+        window.URL.revokeObjectURL(url);
+      },
+      error: (err) => {
+        console.error('Error fetching report:', err);
+        this.toastr.error('Error al generar el informe', 'Error');
+      }
+    });
+  } else {
+    console.log('Please select both from and to dates.');
+  }
+}
+```
+
+## Using the Exported Data
+
+The CSV file can be opened in:
+- Microsoft Excel
+- Google Sheets
+- LibreOffice Calc
+- Any CSV-compatible application
+
+<Tip>
+CSV files maintain data integrity and can be easily imported into databases, analytics tools, or custom reporting applications.
+</Tip>
+
+## Common Use Cases
+
+<CardGroup cols={2}>
+  <Card title="Monthly Operations Review" icon="calendar-days">
+    Generate monthly reports to review booking volumes and identify trends
+  </Card>
+  <Card title="Provider Activity Analysis" icon="building">
+    Analyze booking patterns by provider to optimize scheduling
+  </Card>
+  <Card title="Dock Utilization" icon="warehouse">
+    Track dock usage over time to improve capacity planning
+  </Card>
+  <Card title="Compliance Records" icon="file-shield">
+    Maintain historical records for audits and regulatory compliance
+  </Card>
+</CardGroup>
+
+## Report Filtering and Analysis
+
+Once exported, you can use spreadsheet features to:
+
+- **Filter by Provider**: View bookings from specific suppliers
+- **Sort by Date**: Organize chronologically for trend analysis
+- **Group by Material**: Analyze delivery patterns by material type
+- **Calculate Totals**: Sum quantities, count bookings, average delivery times
+- **Create Charts**: Visualize booking trends and dock utilization
+
+## Date Range Considerations
+
+<Warning>
+Large date ranges (more than 3-6 months) may result in large files and longer processing times. Consider generating multiple smaller reports for very long periods.
+</Warning>
+
+### Recommended Date Ranges:
+- **Daily Reports**: Previous day or current day
+- **Weekly Reports**: Last 7 days
+- **Monthly Reports**: Single month periods
+- **Quarterly Reports**: 3-month periods
+- **Annual Reports**: Year-to-date or full calendar year
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Report not downloading">
+    Ensure both start and end dates are selected. Check your browser's download settings and permissions.
+  </Accordion>
+
+  <Accordion title="Empty report file">
+    No bookings exist in the selected date range. Try adjusting your date selection or verify that bookings were created during that period.
+  </Accordion>
+
+  <Accordion title="Error generating report">
+    Check your network connection. Ensure you have proper permissions to access reporting features. Contact your administrator if the issue persists.
+  </Accordion>
+
+  <Accordion title="CSV formatting issues">
+    Some applications may require specific CSV encoding. Try opening the file with different applications or adjust import settings.
+  </Accordion>
+</AccordionGroup>
+
+## Best Practices
+
+<Steps>
+  <Step title="Regular Exports">
+    Generate reports regularly (weekly or monthly) to maintain up-to-date records
+  </Step>
+
+  <Step title="Backup Important Data">
+    Save exported CSV files to a secure location for long-term record keeping
+  </Step>
+
+  <Step title="Optimize Date Ranges">
+    Use appropriate date ranges for your analysis needs to balance detail and performance
+  </Step>
+
+  <Step title="Verify Data Accuracy">
+    Spot-check a few entries in the exported report against the system to ensure data integrity
+  </Step>
+</Steps>
+
+## Related Features
+
+<CardGroup cols={2}>
+  <Card title="Booking Management" icon="calendar-check" href="/features/bookings">
+    View and manage individual bookings in the system
+  </Card>
+  <Card title="Calendar View" icon="calendar" href="/features/calendar">
+    Visual overview of all bookings by date and dock
+  </Card>
+</CardGroup>

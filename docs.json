@@ -42,7 +42,9 @@
               "features/bookings",
               "features/calendar",
               "features/docks",
-              "features/materials"
+              "features/materials",
+              "features/profile",
+              "features/reports"
             ]
           },
           {
@@ -51,6 +53,7 @@
               "admin/users",
               "admin/providers",
               "admin/carriers",
+              "admin/companies",
               "admin/restrictions"
             ]
           },

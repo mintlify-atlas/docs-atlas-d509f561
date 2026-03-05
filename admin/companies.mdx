@@ -1,0 +1,253 @@
+---
+title: "Company Management"
+description: "Manage companies and their dock assignments in the Reserva Camions system"
+---
+
+## Overview
+
+Companies (Empresas LFYCS) represent organizational units within La Farga that own or manage loading docks. Each company can have multiple docks assigned to it, and bookings are associated with companies through their dock assignments.
+
+<Info>
+Company management is essential for multi-tenant dock operations where different business units manage separate facilities or dock areas.
+</Info>
+
+## Company Data Model
+
+The `Company` interface defines the structure for company entities:
+
+```typescript company.model.ts:4-16
+export interface Company {
+  empresa_lfycs_id?: number,
+  nombre: string,
+  descripcion?: string,
+
+  // Relaciones
+  muelles?: Muelle[],
+  reservas?: Booking[]
+
+  // Texto Formateado
+  estadoFormated?: string
+  conjuntoMuelles?: String
+}
+```
+
+### Company Fields
+
+<ParamField path="empresa_lfycs_id" type="number">
+  Unique identifier for the company (auto-generated)
+</ParamField>
+
+<ParamField path="nombre" type="string" required>
+  Company name
+</ParamField>
+
+<ParamField path="descripcion" type="string">
+  Optional description of the company or its operational scope
+</ParamField>
+
+<ParamField path="muelles" type="Muelle[]">
+  Array of docks (muelles) assigned to this company
+</ParamField>
+
+<ParamField path="reservas" type="Booking[]">
+  Array of bookings associated with this company's docks
+</ParamField>
+
+<ParamField path="estadoFormated" type="string">
+  Formatted status text for display purposes
+</ParamField>
+
+<ParamField path="conjuntoMuelles" type="string">
+  Formatted string listing all assigned docks
+</ParamField>
+
+## Viewing Companies
+
+Access the company management page via:
+- **Route**: `/companys`
+- **Access Level**: Administrator users only
+
+The companies list displays:
+- Company name and description
+- Number of assigned docks
+- Associated bookings count
+- Quick action buttons (Edit, Delete)
+
+## Creating a Company
+
+<Steps>
+  <Step title="Navigate to Company Creation">
+    Go to `/companys` and click the "Add Company" button, or navigate directly to `/companys/add`
+  </Step>
+
+  <Step title="Enter Company Details">
+    Fill in the required company information:
+    - **Name**: Enter the company name
+    - **Description**: Add optional description for the company's purpose or scope
+  </Step>
+
+  <Step title="Submit the Form">
+    Click the submit button to create the company
+  </Step>
+
+  <Step title="Confirmation">
+    Upon success, you'll be redirected to the companies list with a confirmation message: "Empresa creada correctamente"
+  </Step>
+</Steps>
+
+### Create Service Implementation
+
+```typescript company-add-update.service.ts:17-19
+storeCompany(company: Company): Observable<any> {
+  return this.http.post(`${environment.apiBaseUrl}/empresas_lfycs`,company);
+}
+```
+
+## Editing a Company
+
+<Steps>
+  <Step title="Select Company to Edit">
+    From the companies list at `/companys`, click the Edit button for the company you want to modify
+  </Step>
+
+  <Step title="Update Information">
+    Modify the company name or description as needed
+  </Step>
+
+  <Step title="Save Changes">
+    Click the update button to save your modifications
+  </Step>
+
+  <Step title="Confirmation">
+    You'll be redirected to the companies list with a confirmation: "Empresa modificada correctamente"
+  </Step>
+</Steps>
+
+### Update Service Implementation
+
+```typescript company-add-update.service.ts:21-24
+updateCompany(company: Company, Company_id: number): Observable<any> {
+  console.log(company, Company_id);
+  return this.http.put(`${environment.apiBaseUrl}/empresas_lfycs/${Company_id}`,company);
+}
+```
+
+## Deleting a Company
+
+<Warning>
+Deleting a company may affect associated docks and bookings. Ensure that the company has no active dock assignments before deletion.
+</Warning>
+
+<Steps>
+  <Step title="Select Company to Delete">
+    From the companies list, identify the company you want to remove
+  </Step>
+
+  <Step title="Confirm Deletion">
+    Click the Delete button and confirm the action when prompted
+  </Step>
+
+  <Step title="Verify Removal">
+    The company will be removed from the list after successful deletion
+  </Step>
+</Steps>
+
+### Delete Service Implementation
+
+```typescript company-page.service.ts:20-22
+deleteCompany(company: Company): Observable<any> {
+  return this.http.delete(`${environment.apiBaseUrl}/empresas_lfycs/${company.empresa_lfycs_id}`);
+}
+```
+
+## Company-Dock Relationship
+
+Companies are linked to docks through the `Muelle` model. When configuring docks, you can assign them to specific companies:
+
+<Accordion title="How Docks Link to Companies">
+Each dock can be assigned to one company. This relationship determines:
+- Which company "owns" or manages the dock
+- How bookings are organized by business unit
+- Access control for company-specific dock management
+</Accordion>
+
+<Accordion title="Multi-Dock Companies">
+A single company can manage multiple docks. This is common when one business unit operates several loading bays or has multiple facility locations.
+</Accordion>
+
+## Company Routes
+
+The company management feature uses the following routes:
+
+| Route | Purpose | Component |
+|-------|---------|-----------|
+| `/companys` | List all companies | CompanyPageComponent |
+| `/companys/add` | Create new company | CompanyAddUpdateComponent |
+| `/companys/edit` | Edit existing company | CompanyAddUpdateComponent |
+
+## Use Cases
+
+<CardGroup cols={2}>
+  <Card title="Multi-Tenant Operations" icon="building">
+    Separate dock operations for different business units within La Farga
+  </Card>
+  <Card title="Facility Organization" icon="layer-group">
+    Organize docks by physical location or operational area
+  </Card>
+  <Card title="Reporting by Unit" icon="chart-simple">
+    Generate reports segmented by company or business unit
+  </Card>
+  <Card title="Access Control" icon="shield">
+    Control which teams can manage specific dock groups
+  </Card>
+</CardGroup>
+
+## Best Practices
+
+<AccordionGroup>
+  <Accordion title="Clear Naming Conventions">
+    Use descriptive company names that clearly identify the business unit or facility area (e.g., "Production Area A", "Warehouse North")
+  </Accordion>
+
+  <Accordion title="Meaningful Descriptions">
+    Add descriptions to explain the company's scope, responsibilities, or physical location
+  </Accordion>
+
+  <Accordion title="Dock Assignment Strategy">
+    Plan your company-to-dock assignments based on operational needs and organizational structure
+  </Accordion>
+
+  <Accordion title="Avoid Empty Companies">
+    Ensure each company has at least one dock assigned. Empty companies serve no operational purpose.
+  </Accordion>
+</AccordionGroup>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Cannot delete company">
+    Companies with active dock assignments or historical bookings may be protected from deletion. Reassign docks first or archive the company instead of deleting.
+  </Accordion>
+
+  <Accordion title="Duplicate company names">
+    While the system may allow duplicate names, use unique identifiers to avoid confusion in reporting and management.
+  </Accordion>
+
+  <Accordion title="Missing docks for company">
+    If a company shows no assigned docks, edit the relevant docks and assign them to the correct company.
+  </Accordion>
+</AccordionGroup>
+
+## Related Configuration
+
+<CardGroup cols={2}>
+  <Card title="Dock Management" icon="warehouse" href="/features/docks">
+    Configure and assign docks to companies
+  </Card>
+  <Card title="Booking Management" icon="calendar-check" href="/features/bookings">
+    View bookings organized by company
+  </Card>
+  <Card title="Company Model" icon="database" href="/api/models/provider">
+    API reference for the Company data model
+  </Card>
+</CardGroup>
